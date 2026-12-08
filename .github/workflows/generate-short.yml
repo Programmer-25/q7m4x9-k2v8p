@@ -16,6 +16,9 @@ on:
           - "15"
           - "20"
           - "25"
+  push:
+    paths:
+      - "studio/render_short.py"
 
 permissions:
   contents: read
