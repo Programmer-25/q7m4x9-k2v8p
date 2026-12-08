@@ -88,7 +88,6 @@ def make_character(name, x, shirt, skin, pants, accent):
         obj = cube(name + " " + part_name, loc, scale, mat, 0.045)
         parent_keep_transform(obj, root)
 
-    # Simple eyes and a small chest emblem make the silhouettes readable.
     for eye_x in (-0.17, 0.17):
         eye = cube(name + " Eye", (x + eye_x, -0.327, 3.02), (0.075, 0.035, 0.09), accent, 0.015)
         parent_keep_transform(eye, root)
@@ -103,24 +102,10 @@ def key_location(obj, frame, x, z=0.0):
     obj.keyframe_insert(data_path="location", frame=frame)
 
 
-def add_text_object(body, name, location, size, mat):
-    curve = bpy.data.curves.new(name, "FONT")
-    curve.body = body
-    curve.size = size
-    curve.align_x = "CENTER"
-    curve.extrude = 0.004
-    obj = bpy.data.objects.new(name, curve)
-    bpy.context.collection.objects.link(obj)
-    obj.location = location
-    obj.data.materials.append(mat)
-    return obj
-
-
 def make_scene(duration):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
-    # Materials
     midnight = material("Midnight navy", (0.018, 0.035, 0.09))
     ground_mat = material("Deep blue floor", (0.035, 0.075, 0.15))
     building_a = material("Building blue", (0.055, 0.12, 0.23))
@@ -132,7 +117,6 @@ def make_scene(duration):
     white = material("Bright white", (0.94, 0.97, 1.0), roughness=0.35)
     gold = material("Gold accent", (1.0, 0.68, 0.12), metallic=0.25)
 
-    # Floor and distant blocky skyline.
     cube("Stage floor", (0, 1, -0.18), (30, 30, 0.35), ground_mat, 0.0)
     cube("Backdrop", (0, 5.5, 5), (28, 0.5, 12), midnight, 0.0)
     random.seed(7)
@@ -143,12 +127,11 @@ def make_scene(duration):
         cube("Skyline block", (bx, 4.6, height / 2), (1.25, 0.7, height), mat, 0.025)
         for row in range(1, int(height / 0.8)):
             for col in (-0.3, 0.3):
-                window = cube("Lit window", (bx + col, 4.22, row * 0.8), (0.12, 0.035, 0.2), gold, 0.01)
+                cube("Lit window", (bx + col, 4.22, row * 0.8), (0.12, 0.035, 0.2), gold, 0.01)
 
     hero = make_character("Kai", -1.7, hero_shirt, skin, pants, white)
     friend = make_character("Milo", 1.7, friend_shirt, skin, pants, gold)
 
-    # Floating glowing story prop.
     orb_mat = material("Mystery orb", (0.15, 0.55, 1.0), metallic=0.35, roughness=0.25)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.48, location=(0, -0.2, 4.2))
     orb = bpy.context.object
@@ -162,7 +145,6 @@ def make_scene(duration):
     orb.location.z = 4.2
     orb.keyframe_insert(data_path="location", frame=duration * 12)
 
-    # Camera and lighting.
     bpy.ops.object.camera_add(location=(0, -19, 6.0))
     camera = bpy.context.object
     direction = Vector((0, 0.5, 2.4)) - camera.location
@@ -191,8 +173,6 @@ def make_scene(duration):
     rim.rotation_euler = (math.radians(20), 0, math.radians(-35))
 
     scene = bpy.context.scene
-    # Select an engine exposed by this Blender build. Some Linux builds
-    # omit EEVEE Next even when the Blender version is recent.
     engine_items = bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
     available_engines = {item.identifier for item in engine_items}
     if "BLENDER_EEVEE_NEXT" in available_engines:
@@ -208,6 +188,7 @@ def make_scene(duration):
         scene.eevee.taa_render_samples = 16
     except (AttributeError, TypeError):
         pass
+
     scene.render.resolution_x = 540
     scene.render.resolution_y = 960
     scene.render.resolution_percentage = 100
@@ -215,10 +196,19 @@ def make_scene(duration):
     scene.frame_start = 1
     scene.frame_end = duration * 12
     scene.world.color = (0.025, 0.025, 0.025)
-    scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "AgX"
 
-    # Animate characters: a small entrance and a reaction beat.
+    # Blender packages expose different look enums. Select a supported look
+    # rather than assuming AgX exists when using the Standard view transform.
+    scene.view_settings.view_transform = "Standard"
+    look_items = bpy.types.ColorManagedViewSettings.bl_rna.properties["look"].enum_items
+    available_looks = {item.identifier for item in look_items}
+    if "Medium High Contrast" in available_looks:
+        scene.view_settings.look = "Medium High Contrast"
+    elif "None" in available_looks:
+        scene.view_settings.look = "None"
+    elif available_looks:
+        scene.view_settings.look = sorted(available_looks)[0]
+
     end = scene.frame_end
     key_location(hero, 1, -2.5)
     key_location(hero, int(end * 0.22), -1.7)
@@ -229,13 +219,11 @@ def make_scene(duration):
     key_location(friend, int(end * 0.62), 1.45)
     key_location(friend, end, 1.7)
 
-    # Add a subtle vertical bob without overwriting the horizontal entrance keys.
     for obj, phase in ((hero, 0), (friend, 6)):
         for frame in (1 + phase, int(end * 0.5) + phase, end):
             obj.location.z = 0.05 if frame % 2 else 0.0
             obj.keyframe_insert(data_path="location", index=2, frame=frame)
 
-    # Smooth interpolation for camera and character movement.
     for obj in (hero, friend, camera, orb):
         if obj.animation_data and obj.animation_data.action:
             for fc in obj.animation_data.action.fcurves:
@@ -299,7 +287,6 @@ def story_lines(premise, duration):
             (11.5, 15.0, "THEN I SAW WHAT HE WAS HIDING."),
         ]
 
-    # Scale the beat timings to the selected preview length.
     scale = duration / 15.0
     return [(a * scale, b * scale, text) for a, b, text in lines]
 
@@ -345,7 +332,9 @@ def main():
     ]
     print("Encoding MP4 preview...", flush=True)
     subprocess.run(command, check=True)
-    print(f"Created preview: {output}", flush=True)
+    if not output.is_file() or output.stat().st_size < 10_000:
+        raise RuntimeError(f"MP4 output missing or unexpectedly small: {output}")
+    print(f"Created preview: {output} ({output.stat().st_size} bytes)", flush=True)
 
 
 if __name__ == "__main__":
