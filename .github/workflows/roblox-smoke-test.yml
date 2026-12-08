@@ -42,30 +42,26 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
-          $versionRoots = @((Join-Path $env:ProgramFiles "Roblox\Versions"), (Join-Path $env:LOCALAPPDATA "Roblox\Versions"))
-          # The installer launches its own updater. Do not wait for that parent
-          # process to exit; it may remain alive while Studio is installed/launched.
+          $versionRoots = @(
+            (Join-Path $env:ProgramFiles "Roblox\Versions"),
+            (Join-Path $env:LOCALAPPDATA "Roblox\Versions")
+          )
           Start-Process -FilePath $installer
-          $deadline = (Get-Date).AddMinutes(8)
+          $deadline = (Get-Date).AddMinutes(5)
           $studio = $null
           do {
             Start-Sleep -Seconds 5
-            $studio = Get-ChildItem (Join-Path $versions "*\RobloxStudioBeta.exe") -ErrorAction SilentlyContinue |
-              Sort-Object LastWriteTime -Descending |
-              Select-Object -First 1
+            $found = foreach ($root in $versionRoots) {
+              if (Test-Path $root) {
+                Get-ChildItem -Path $root -Filter "RobloxStudioBeta.exe" -File -Recurse -ErrorAction SilentlyContinue
+              }
+            }
+            $studio = $found | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           } until ($studio -or (Get-Date) -gt $deadline)
           if (!$studio) {
-            $logs = Join-Path $env:LOCALAPPDATA "Roblox\logs"
-  Write-Host "Installer status file:"
-  $statusFile = Join-Path $env:LOCALAPPDATA "Roblox\RobloxStudioInstaller\InstallerInfo.log"
-  if (Test-Path $statusFile) { Get-Content $statusFile -Tail 100 }
-            if (Test-Path $logs) {
-              Get-ChildItem $logs -File -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime -Descending |
-                Select-Object -First 3 |
-                ForEach-Object { Write-Host "Recent Roblox log: $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
-            }
-            throw "RobloxStudioBeta.exe was not installed within 8 minutes."
+            $statusFile = Join-Path $env:LOCALAPPDATA "Roblox\RobloxStudioInstaller\InstallerInfo.log"
+            if (Test-Path $statusFile) { Get-Content $statusFile -Tail 100 }
+            throw "RobloxStudioBeta.exe was not found in either supported install directory."
           }
           "ROBLOX_STUDIO_PATH=$($studio.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host "Installed Studio: $($studio.FullName)"
