@@ -15,10 +15,6 @@ on:
         options:
           - "45"
           - "60"
-  push:
-    paths:
-      - "studio/render_short.py"
-      - ".github/workflows/generate-short.yml"
 
 permissions:
   contents: read
