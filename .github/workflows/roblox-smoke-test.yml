@@ -21,32 +21,49 @@ jobs:
       - name: Download Roblox Studio installer
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioLauncherBeta.exe"
-          Invoke-WebRequest -Uri "https://setup.rbxcdn.com/RobloxStudioLauncherBeta.exe" -OutFile $installer
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
+          Invoke-WebRequest -Uri "https://setup.rbxcdn.com/RobloxStudioInstaller.exe" -OutFile $installer
           if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 1000000) {
-            throw "Roblox Studio installer download is missing or unexpectedly small."
+            throw "Official Roblox Studio installer download is missing or unexpectedly small."
           }
-          Write-Host "Installer downloaded: $((Get-Item $installer).Length) bytes"
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike "*O=Roblox Corporation*") {
+            throw "Roblox installer signature validation failed: $($signature.Status); $($signature.SignerCertificate.Subject)"
+          }
+          Write-Host "Verified official Roblox installer: $((Get-Item $installer).Length) bytes"
 
       - name: Install Roblox Studio
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioLauncherBeta.exe"
-          $process = Start-Process -FilePath $installer -ArgumentList "-silent -wait" -PassThru
-          if (!$process.WaitForExit(600000)) {
-            Stop-Process -Id $process.Id -Force
-            throw "Roblox Studio installer timed out."
-          }
-          Write-Host "Installer exit code: $($process.ExitCode)"
-          Start-Sleep -Seconds 10
-          $studio = Get-ChildItem "$env:LOCALAPPDATA\Roblox\Versions" -Filter "RobloxStudioBeta.exe" -Recurse -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
+          $versions = Join-Path $env:LOCALAPPDATA "Roblox\Versions"
+          # The installer launches its own updater. Do not wait for that parent
+          # process to exit; it may remain alive while Studio is installed/launched.
+          Start-Process -FilePath $installer
+          $deadline = (Get-Date).AddMinutes(8)
+          $studio = $null
+          do {
+            Start-Sleep -Seconds 5
+            $studio = Get-ChildItem (Join-Path $versions "*\RobloxStudioBeta.exe") -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending |
+              Select-Object -First 1
+          } until ($studio -or (Get-Date) -gt $deadline)
           if (!$studio) {
-            throw "RobloxStudioBeta.exe was not found after installation."
+            $logs = Join-Path $env:LOCALAPPDATA "Roblox\logs"
+            if (Test-Path $logs) {
+              Get-ChildItem $logs -File -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 3 |
+                ForEach-Object { Write-Host "Recent Roblox log: $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+            }
+            throw "RobloxStudioBeta.exe was not installed within 8 minutes."
           }
           "ROBLOX_STUDIO_PATH=$($studio.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Found Studio: $($studio.FullName)"
+          Write-Host "Installed Studio: $($studio.FullName)"
+          Write-Host "Studio executable size: $($studio.Length) bytes"
 
       - name: Run a real Roblox engine scene-build test
         shell: pwsh
