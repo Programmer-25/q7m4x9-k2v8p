@@ -1,0 +1,335 @@
+"""Render an original, Roblox-inspired vertical story short with Blender.
+
+Run through Blender:
+  blender --background --python studio/render_short.py -- --duration 15 --output output/preview.mp4
+"""
+
+import argparse
+import math
+import os
+import random
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+
+BUILT_IN_IDEAS = [
+    "In This World, Everyone Has Three Lives — But I Was Born With One",
+    "In This World, Your Shadow Shows What Happens Tomorrow",
+    "In This World, Time Freezes at Midnight",
+    "In This World, Everyone Gets a Superpower Every Day",
+    "In This World, Nobody Can Lie — Except Me",
+]
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--premise", default="")
+    parser.add_argument("--duration", type=int, choices=(15, 20, 25), default=15)
+    parser.add_argument("--output", default="output/in-this-world-preview.mp4")
+    return parser.parse_args(argv)
+
+
+def material(name, color, metallic=0.0, roughness=0.7):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*color, 1.0)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+        bsdf.inputs["Metallic"].default_value = metallic
+        bsdf.inputs["Roughness"].default_value = roughness
+    return mat
+
+
+def cube(name, location, scale, mat, bevel=0.08):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if mat:
+        obj.data.materials.append(mat)
+    if bevel:
+        mod = obj.modifiers.new("Soft block edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 2
+        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+    return obj
+
+
+def parent_keep_transform(obj, parent):
+    world = obj.matrix_world.copy()
+    obj.parent = parent
+    obj.matrix_world = world
+
+
+def make_character(name, x, shirt, skin, pants, accent):
+    root = bpy.data.objects.new(name + " Root", None)
+    bpy.context.collection.objects.link(root)
+    root.location = (x, 0.0, 0.0)
+
+    parts = [
+        ("Torso", (x, 0.0, 2.0), (0.95, 0.52, 1.15), shirt),
+        ("Head", (x, -0.01, 2.92), (0.78, 0.62, 0.78), skin),
+        ("Left Arm", (x - 0.66, 0.0, 2.03), (0.34, 0.48, 1.05), skin),
+        ("Right Arm", (x + 0.66, 0.0, 2.03), (0.34, 0.48, 1.05), skin),
+        ("Left Leg", (x - 0.25, 0.02, 0.78), (0.38, 0.48, 0.95), pants),
+        ("Right Leg", (x + 0.25, 0.02, 0.78), (0.38, 0.48, 0.95), pants),
+    ]
+    for part_name, loc, scale, mat in parts:
+        obj = cube(name + " " + part_name, loc, scale, mat, 0.045)
+        parent_keep_transform(obj, root)
+
+    # Simple eyes and a small chest emblem make the silhouettes readable.
+    for eye_x in (-0.17, 0.17):
+        eye = cube(name + " Eye", (x + eye_x, -0.327, 3.02), (0.075, 0.035, 0.09), accent, 0.015)
+        parent_keep_transform(eye, root)
+    emblem = cube(name + " Emblem", (x, -0.273, 2.18), (0.22, 0.035, 0.16), accent, 0.02)
+    parent_keep_transform(emblem, root)
+
+    return root
+
+
+def key_location(obj, frame, x, z=0.0):
+    obj.location = (x, 0.0, z)
+    obj.keyframe_insert(data_path="location", frame=frame)
+
+
+def add_text_object(body, name, location, size, mat):
+    curve = bpy.data.curves.new(name, "FONT")
+    curve.body = body
+    curve.size = size
+    curve.align_x = "CENTER"
+    curve.extrude = 0.004
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(obj)
+    obj.location = location
+    obj.data.materials.append(mat)
+    return obj
+
+
+def make_scene(duration):
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+
+    # Materials
+    midnight = material("Midnight navy", (0.018, 0.035, 0.09))
+    ground_mat = material("Deep blue floor", (0.035, 0.075, 0.15))
+    building_a = material("Building blue", (0.055, 0.12, 0.23))
+    building_b = material("Building violet", (0.12, 0.075, 0.24))
+    hero_shirt = material("Hero teal jacket", (0.04, 0.62, 0.68))
+    friend_shirt = material("Friend orange jacket", (0.95, 0.32, 0.09))
+    skin = material("Warm skin", (0.78, 0.49, 0.31))
+    pants = material("Dark trousers", (0.055, 0.075, 0.12))
+    white = material("Bright white", (0.94, 0.97, 1.0), roughness=0.35)
+    gold = material("Gold accent", (1.0, 0.68, 0.12), metallic=0.25)
+
+    # Floor and distant blocky skyline.
+    cube("Stage floor", (0, 1, -0.18), (30, 30, 0.35), ground_mat, 0.0)
+    cube("Backdrop", (0, 5.5, 5), (28, 0.5, 12), midnight, 0.0)
+    random.seed(7)
+    for i in range(13):
+        bx = -9 + i * 1.5
+        height = random.uniform(2.0, 6.2)
+        mat = building_a if i % 2 else building_b
+        cube("Skyline block", (bx, 4.6, height / 2), (1.25, 0.7, height), mat, 0.025)
+        for row in range(1, int(height / 0.8)):
+            for col in (-0.3, 0.3):
+                window = cube("Lit window", (bx + col, 4.22, row * 0.8), (0.12, 0.035, 0.2), gold, 0.01)
+
+    hero = make_character("Kai", -1.7, hero_shirt, skin, pants, white)
+    friend = make_character("Milo", 1.7, friend_shirt, skin, pants, gold)
+
+    # Floating glowing story prop.
+    orb_mat = material("Mystery orb", (0.15, 0.55, 1.0), metallic=0.35, roughness=0.25)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.48, location=(0, -0.2, 4.2))
+    orb = bpy.context.object
+    orb.name = "Mystery orb"
+    orb.data.materials.append(orb_mat)
+    for poly in orb.data.polygons:
+        poly.use_smooth = True
+    orb.keyframe_insert(data_path="location", frame=1)
+    orb.location.z = 4.55
+    orb.keyframe_insert(data_path="location", frame=max(2, int(duration * 6)))
+    orb.location.z = 4.2
+    orb.keyframe_insert(data_path="location", frame=duration * 12)
+
+    # Camera and lighting.
+    bpy.ops.object.camera_add(location=(0, -19, 6.0))
+    camera = bpy.context.object
+    direction = Vector((0, 0.5, 2.4)) - camera.location
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    camera.data.lens = 48
+    bpy.context.scene.camera = camera
+    camera.location.x = -0.4
+    camera.keyframe_insert(data_path="location", frame=1)
+    camera.location.x = 0.4
+    camera.keyframe_insert(data_path="location", frame=duration * 6)
+    camera.location.x = 0.0
+    camera.keyframe_insert(data_path="location", frame=duration * 12)
+
+    bpy.ops.object.light_add(type="AREA", location=(0, -8, 10))
+    key = bpy.context.object
+    key.data.energy = 1700
+    key.data.shape = "DISK"
+    key.data.size = 8
+    key.rotation_euler = (math.radians(25), 0, 0)
+
+    bpy.ops.object.light_add(type="AREA", location=(-7, -2, 5))
+    rim = bpy.context.object
+    rim.data.energy = 900
+    rim.data.color = (0.15, 0.45, 1.0)
+    rim.data.size = 6
+    rim.rotation_euler = (math.radians(20), 0, math.radians(-35))
+
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.eevee.taa_render_samples = 16
+    scene.render.resolution_x = 540
+    scene.render.resolution_y = 960
+    scene.render.resolution_percentage = 100
+    scene.render.fps = 12
+    scene.frame_start = 1
+    scene.frame_end = duration * 12
+    scene.world.color = (0.025, 0.025, 0.025)
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "AgX"
+
+    # Animate characters: a small entrance and a reaction beat.
+    end = scene.frame_end
+    key_location(hero, 1, -2.5)
+    key_location(hero, int(end * 0.22), -1.7)
+    key_location(hero, int(end * 0.62), -1.35)
+    key_location(hero, end, -1.7)
+    key_location(friend, 1, 2.5)
+    key_location(friend, int(end * 0.22), 1.7)
+    key_location(friend, int(end * 0.62), 1.45)
+    key_location(friend, end, 1.7)
+
+    # Subtle bobbing keeps the characters from feeling completely static.
+    for obj, phase in ((hero, 0), (friend, 6)):
+        for frame in (1 + phase, int(end * 0.5) + phase, end):
+            obj.location.z = 0.07 if frame % 2 else 0.0
+            obj.keyframe_insert(data_path="location", frame=frame)
+
+    # Smooth interpolation for camera and character movement.
+    for obj in (hero, friend, camera, orb):
+        if obj.animation_data and obj.animation_data.action:
+            for fc in obj.animation_data.action.fcurves:
+                for point in fc.keyframe_points:
+                    point.interpolation = "BEZIER"
+
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    return scene
+
+
+def story_lines(premise, duration):
+    title = premise.strip() or BUILT_IN_IDEAS[0]
+    low = title.lower()
+    if "three lives" in low or "3 lives" in low:
+        lines = [
+            (0.0, 2.6, "EVERYONE IS BORN WITH THREE LIVES."),
+            (2.6, 5.3, "I WAS BORN WITH ONLY ONE."),
+            (5.3, 8.2, "MY FRIEND SAID I WAS JUST UNLUCKY."),
+            (8.2, 11.4, "THEN THE WARNING ABOVE HIS HEAD TURNED RED."),
+            (11.4, 15.0, "HE HAD JUST LOST HIS LAST LIFE."),
+        ]
+    elif "shadow" in low:
+        lines = [
+            (0.0, 2.8, "OUR SHADOWS SHOW TOMORROW."),
+            (2.8, 5.5, "MINE WAS WAVING AT SOMEONE."),
+            (5.5, 8.4, "BUT I WAS COMPLETELY ALONE."),
+            (8.4, 11.5, "THEN A SECOND SHADOW APPEARED."),
+            (11.5, 15.0, "AND IT WAS STANDING BEHIND ME."),
+        ]
+    elif "midnight" in low or "time freezes" in low:
+        lines = [
+            (0.0, 2.8, "EVERY NIGHT, TIME STOPS AT MIDNIGHT."),
+            (2.8, 5.5, "EVERYONE FREEZES. EVERYONE EXCEPT ME."),
+            (5.5, 8.4, "TONIGHT, SOMEONE ELSE MOVED."),
+            (8.4, 11.5, "THEY LOOKED STRAIGHT AT ME."),
+            (11.5, 15.0, "THEN THEY WHISPERED: YOU'RE LATE."),
+        ]
+    elif "superpower" in low:
+        lines = [
+            (0.0, 2.8, "EVERYONE GETS A NEW POWER EACH DAY."),
+            (2.8, 5.5, "TODAY, I GOT THE POWER TO HEAR THOUGHTS."),
+            (5.5, 8.4, "MY FRIEND WAS THINKING ABOUT RUNNING."),
+            (8.4, 11.5, "THEN I HEARD MY OWN VOICE."),
+            (11.5, 15.0, "IT SAID: DON'T TRUST HIM."),
+        ]
+    elif "lie" in low:
+        lines = [
+            (0.0, 2.8, "IN THIS WORLD, NOBODY CAN LIE."),
+            (2.8, 5.5, "EXCEPT ME."),
+            (5.5, 8.4, "I THOUGHT THAT MADE ME SPECIAL."),
+            (8.4, 11.5, "UNTIL MY FRIEND SAID ONE THING."),
+            (11.5, 15.0, "I CAN LIE TOO."),
+        ]
+    else:
+        lines = [
+            (0.0, 2.8, "EVERYONE THOUGHT THIS WORLD WAS NORMAL."),
+            (2.8, 5.5, "UNTIL THE RULES CHANGED."),
+            (5.5, 8.4, "MY FRIEND TOLD ME TO RUN."),
+            (8.4, 11.5, "I ASKED WHY."),
+            (11.5, 15.0, "THEN I SAW WHAT HE WAS HIDING."),
+        ]
+
+    # Scale the beat timings to the selected preview length.
+    scale = duration / 15.0
+    return [(a * scale, b * scale, text) for a, b, text in lines]
+
+
+def write_srt(lines, path):
+    def stamp(seconds):
+        millis = int(round(seconds * 1000))
+        hours, millis = divmod(millis, 3_600_000)
+        minutes, millis = divmod(millis, 60_000)
+        seconds_i, millis = divmod(millis, 1000)
+        return f"{hours:02}:{minutes:02}:{seconds_i:02},{millis:03}"
+
+    with open(path, "w", encoding="utf-8") as handle:
+        for index, (start, end, text) in enumerate(lines, 1):
+            handle.write(f"{index}\n{stamp(start)} --> {stamp(end)}\n{text}\n\n")
+
+
+def main():
+    args = parse_args()
+    output = Path(args.output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    work = output.parent / "render_frames"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    premise = args.premise.strip() or BUILT_IN_IDEAS[0]
+    scene = make_scene(args.duration)
+    scene.render.filepath = str(work / "frame_")
+    print(f"Rendering premise: {premise}", flush=True)
+    bpy.ops.render.render(animation=True)
+
+    srt_path = output.parent / "captions.srt"
+    write_srt(story_lines(premise, args.duration), srt_path)
+    pattern = str(work / "frame_%04d.png")
+    command = [
+        "ffmpeg", "-y", "-framerate", "12", "-start_number", "1",
+        "-i", pattern, "-i", str(srt_path),
+        "-vf", "subtitles=" + str(srt_path) + ":force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=90'",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        "-t", str(args.duration), str(output),
+    ]
+    print("Encoding MP4 preview...", flush=True)
+    subprocess.run(command, check=True)
+    print(f"Created preview: {output}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
