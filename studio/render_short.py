@@ -189,9 +189,23 @@ def make_scene(duration):
     rim.rotation_euler = (math.radians(20), 0, math.radians(-35))
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE"
-    if hasattr(scene, "eevee"):
+    # Select an engine exposed by this Blender build. Some Linux builds
+    # omit EEVEE Next even when the Blender version is recent.
+    engine_items = bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    available_engines = {item.identifier for item in engine_items}
+    if "BLENDER_EEVEE_NEXT" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE"
+    elif "BLENDER_WORKBENCH" in available_engines:
+        scene.render.engine = "BLENDER_WORKBENCH"
+    else:
+        scene.render.engine = "CYCLES"
+
+    try:
         scene.eevee.taa_render_samples = 16
+    except (AttributeError, TypeError):
+        pass
     scene.render.resolution_x = 540
     scene.render.resolution_y = 960
     scene.render.resolution_percentage = 100
