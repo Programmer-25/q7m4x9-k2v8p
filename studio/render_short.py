@@ -61,7 +61,6 @@ def cube(name, location, scale, mat, bevel=0.08):
         mod = obj.modifiers.new("Soft block edges", "BEVEL")
         mod.width = bevel
         mod.segments = 2
-        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
     return obj
 
 
@@ -197,17 +196,9 @@ def make_scene(duration):
     scene.frame_end = duration * 12
     scene.world.color = (0.025, 0.025, 0.025)
 
-    # Blender packages expose different look enums. Select a supported look
-    # rather than assuming AgX exists when using the Standard view transform.
+    # Use Blender's Standard transform and leave its default look untouched.
+    # The look enum identifiers differ between Blender releases.
     scene.view_settings.view_transform = "Standard"
-    look_items = bpy.types.ColorManagedViewSettings.bl_rna.properties["look"].enum_items
-    available_looks = {item.identifier for item in look_items}
-    if "Medium High Contrast" in available_looks:
-        scene.view_settings.look = "Medium High Contrast"
-    elif "None" in available_looks:
-        scene.view_settings.look = "None"
-    elif available_looks:
-        scene.view_settings.look = sorted(available_looks)[0]
 
     end = scene.frame_end
     key_location(hero, 1, -2.5)
