@@ -1,0 +1,57 @@
+name: Generate a Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      premise:
+        description: Story idea (leave blank for a built-in idea)
+        required: false
+        type: string
+      duration:
+        description: Preview length
+        required: true
+        type: choice
+        default: "15"
+        options:
+          - "15"
+          - "20"
+          - "25"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: short-render-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+
+      - name: Render the short
+        env:
+          PREMISE: ${{ inputs.premise }}
+          DURATION: ${{ inputs.duration }}
+        run: |
+          mkdir -p output
+          blender --background --python studio/render_short.py -- \
+            --premise "${PREMISE}" \
+            --duration "${DURATION}" \
+            --output "output/in-this-world-preview.mp4"
+
+      - name: Upload preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: in-this-world-preview-${{ github.run_number }}
+          path: output/in-this-world-preview.mp4
+          if-no-files-found: error
+          retention-days: 7
