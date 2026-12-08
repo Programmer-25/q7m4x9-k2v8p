@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.blend1
+*.blend
+*.mp4
+*.wav
+*.mp3
+output/
+renders/
+oauth*.json
+client_secret*.json
+token*.json
