@@ -1,6 +1,9 @@
 name: Generate a Short
 
 on:
+  push:
+    paths:
+      - "studio/render_short.py"
   workflow_dispatch:
     inputs:
       premise:
