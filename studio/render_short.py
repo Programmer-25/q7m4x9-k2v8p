@@ -32,7 +32,7 @@ def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser()
     parser.add_argument("--premise", default="")
-    parser.add_argument("--duration", type=int, choices=(15, 20, 25), default=15)
+    parser.add_argument("--duration", type=int, choices=(45, 60), default=45)
     parser.add_argument("--output", default="output/in-this-world-preview.mp4")
     return parser.parse_args(argv)
 
@@ -352,6 +352,295 @@ def main():
     if not output.is_file() or output.stat().st_size < 10_000:
         raise RuntimeError(f"MP4 output missing or unexpectedly small: {output}")
     print(f"Created preview: {output} ({output.stat().st_size} bytes)", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# STORY SHORT V2
+# A staged, multi-location sequence with a reusable block-character rig.
+# The original prototype helpers above are retained for easy rollback.
+# ---------------------------------------------------------------------------
+
+def make_character(name, x, shirt, skin, pants, accent):
+    root = bpy.data.objects.new(name + " Root", None)
+    bpy.context.collection.objects.link(root)
+    root.location = (x, 0.0, 0.0)
+
+    torso = cube(name + " Torso", (x, 0.0, 2.0), (0.95, 0.58, 1.12), shirt, 0.10)
+    head = cube(name + " Head", (x, -0.02, 2.92), (0.82, 0.70, 0.82), skin, 0.12)
+    parent_keep_transform(torso, root)
+    parent_keep_transform(head, root)
+
+    for eye_x in (-0.18, 0.18):
+        eye = cube(name + " Eye", (x + eye_x, -0.382, 3.02), (0.10, 0.035, 0.12), accent, 0.025)
+        parent_keep_transform(eye, root)
+
+    # Shoulder pivots make the arms visibly gesture and react.
+    arm_pivots = []
+    for side, sign in (("L", -1), ("R", 1)):
+        pivot = bpy.data.objects.new(name + " " + side + " Arm Pivot", None)
+        bpy.context.collection.objects.link(pivot)
+        pivot.location = (x + sign * 0.58, 0.0, 2.43)
+        parent_keep_transform(pivot, root)
+        arm = cube(name + " " + side + " Arm", (x + sign * 0.68, 0.0, 1.94),
+                   (0.34, 0.52, 1.02), skin, 0.07)
+        parent_keep_transform(arm, pivot)
+        arm_pivots.append(pivot)
+
+    leg_pivots = []
+    for side, sign in (("L", -1), ("R", 1)):
+        pivot = bpy.data.objects.new(name + " " + side + " Leg Pivot", None)
+        bpy.context.collection.objects.link(pivot)
+        pivot.location = (x + sign * 0.25, 0.0, 1.05)
+        parent_keep_transform(pivot, root)
+        leg = cube(name + " " + side + " Leg", (x + sign * 0.25, 0.02, 0.53),
+                   (0.40, 0.50, 1.02), pants, 0.06)
+        parent_keep_transform(leg, pivot)
+        leg_pivots.append(pivot)
+
+    badge = cube(name + " Jacket Badge", (x, -0.303, 2.20), (0.24, 0.035, 0.18), accent, 0.025)
+    parent_keep_transform(badge, root)
+    return {"root": root, "arms": arm_pivots, "legs": leg_pivots}
+
+
+def key_rotation(obj, frame, axis, value):
+    obj.rotation_euler[axis] = value
+    obj.keyframe_insert(data_path="rotation_euler", index=axis, frame=frame)
+
+
+def key_root(rig, frame, x, z=0.0):
+    rig["root"].location = (x, 0.0, z)
+    rig["root"].keyframe_insert(data_path="location", frame=frame)
+
+
+def add_label(body, location, size, mat, name):
+    curve = bpy.data.curves.new(name, type="FONT")
+    curve.body = body
+    curve.align_x = "CENTER"
+    curve.size = size
+    curve.extrude = 0.006
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(obj)
+    obj.location = location
+    obj.rotation_euler = (math.radians(90), 0.0, 0.0)
+    obj.data.materials.append(mat)
+    return obj
+
+
+def look_at(camera, target):
+    direction = Vector(target) - camera.location
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
+def make_scene(duration, premise):
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    random.seed(19)
+
+    # Palette: saturated, readable, game-like materials with cinematic lighting.
+    navy = material("Night backdrop", (0.012, 0.022, 0.055))
+    floor = material("Ground", (0.075, 0.10, 0.16))
+    wall = material("Warm interior wall", (0.28, 0.20, 0.16))
+    wall_blue = material("School wall", (0.045, 0.12, 0.23))
+    glass = material("Window glass", (0.035, 0.20, 0.32), metallic=0.2, roughness=0.22)
+    teal = material("Kai teal hoodie", (0.025, 0.48, 0.56))
+    orange = material("Milo orange hoodie", (0.92, 0.25, 0.055))
+    skin = material("Character skin", (0.78, 0.48, 0.30))
+    pants = material("Charcoal pants", (0.025, 0.04, 0.075))
+    white = material("White details", (0.95, 0.97, 1.0))
+    gold = material("Warm gold", (1.0, 0.57, 0.08), metallic=0.15)
+    shadow_mat = material("Shadow black", (0.006, 0.009, 0.018), roughness=1.0)
+    red = material("Warning red", (0.9, 0.025, 0.035), metallic=0.05)
+    green = material("Neon exit", (0.06, 0.9, 0.42), metallic=0.1)
+
+    # Three sets are built along one street; the camera cuts between them.
+    locations = {"school": -18.0, "home": 0.0, "street": 18.0}
+    for key, center in locations.items():
+        cube(key + " floor", (center, 1.0, -0.22), (17, 18, 0.4), floor, 0.0)
+
+    # SCHOOL: locker wall, notice board, windows and overhead lights.
+    sx = locations["school"]
+    cube("School back wall", (sx, 5.0, 4.0), (17, 0.5, 8), wall_blue, 0.0)
+    for i in range(8):
+        x = sx - 7.0 + i * 1.9
+        locker = material("Locker color " + str(i), (0.08 + (i % 3) * 0.025, 0.22, 0.34))
+        cube("School locker", (x, 4.68, 2.0), (1.55, 0.18, 3.7), locker, 0.08)
+        cube("Locker handle", (x + 0.48, 4.55, 2.0), (0.07, 0.05, 0.32), gold, 0.02)
+    cube("School notice board", (sx, 4.55, 5.55), (4.2, 0.18, 1.2), gold, 0.06)
+    add_label("LOOK BEHIND YOU", (sx, 4.42, 5.42), 0.34, navy, "School board text")
+    for x in (sx - 6.4, sx + 6.4):
+        cube("School window", (x, 4.55, 5.4), (2.0, 0.08, 2.2), glass, 0.03)
+
+    # HOME: living room with a doorway, couch and a tall mirror.
+    hx = locations["home"]
+    cube("Home back wall", (hx, 5.0, 4.0), (17, 0.5, 8), wall, 0.0)
+    cube("Home doorway", (hx + 5.4, 4.55, 2.1), (2.0, 0.16, 4.2), navy, 0.02)
+    couch = material("Couch fabric", (0.08, 0.25, 0.34))
+    cube("Couch base", (hx - 4.0, 1.4, 0.75), (5.0, 1.5, 1.0), couch, 0.22)
+    cube("Couch back", (hx - 4.0, 2.0, 1.65), (5.0, 0.45, 1.8), couch, 0.18)
+    mirror = material("Mirror", (0.15, 0.42, 0.58), metallic=0.65, roughness=0.12)
+    cube("Tall mirror frame", (hx + 3.0, 4.35, 2.6), (2.1, 0.22, 5.0), gold, 0.12)
+    cube("Mirror surface", (hx + 3.0, 4.20, 2.6), (1.75, 0.05, 4.62), mirror, 0.05)
+    add_label("TOMORROW", (hx + 3.0, 4.12, 5.0), 0.28, white, "Mirror title")
+
+    # STREET: buildings, lamps, road markings and a bus-stop sign.
+    tx = locations["street"]
+    cube("Street skyline", (tx, 6.0, 5.0), (17, 0.6, 10), navy, 0.0)
+    for i in range(7):
+        x = tx - 7.0 + i * 2.25
+        h = 3.0 + (i % 3) * 1.2
+        bmat = glass if i % 2 else wall_blue
+        cube("Street building", (x, 5.4, h / 2), (1.8, 0.8, h), bmat, 0.04)
+        for z in range(1, int(h), 2):
+            cube("Building lit window", (x, 4.95, z), (0.28, 0.04, 0.35), gold, 0.02)
+    for x in (tx - 6.5, tx + 6.5):
+        cube("Street lamp pole", (x, 2.5, 3.0), (0.14, 0.14, 6), pants, 0.03)
+        cube("Street lamp", (x, 2.5, 6.1), (1.1, 0.5, 0.22), gold, 0.08)
+    cube("Bus stop sign", (tx + 5.2, 3.8, 2.6), (0.16, 0.18, 5.0), pants, 0.03)
+    cube("Bus stop panel", (tx + 5.2, 3.65, 4.5), (1.2, 0.15, 1.0), green, 0.04)
+
+    kai = make_character("Kai", sx - 2.0, teal, skin, pants, white)
+    milo = make_character("Milo", sx + 2.0, orange, skin, pants, gold)
+    shade = make_character("Tomorrow Shadow", sx + 1.0, shadow_mat, shadow_mat, shadow_mat, red)
+
+    # Shadow remains a distinct, readable silhouette and moves before Kai does.
+    shade["root"].scale = (1.02, 0.82, 1.0)
+    shade["root"].location.y = 2.2
+
+    # Camera cuts are hard cuts (constant interpolation) between purposeful shots.
+    bpy.ops.object.camera_add(location=(sx, -15.5, 5.1))
+    camera = bpy.context.object
+    camera.data.lens = 48
+    bpy.context.scene.camera = camera
+
+    fps = 15
+    total = duration * fps
+    beats = [
+        (1, (sx, -15.5, 5.0), (sx, 0.0, 2.1)),                  # school wide
+        (int(total*.15), (sx-3.0, -10.0, 3.9), (sx-1.0, 0.0, 2.6)), # Kai reaction
+        (int(total*.30), (hx-2.0, -13.0, 4.8), (hx, 0.0, 2.1)), # mirror reveal
+        (int(total*.47), (hx+2.4, -8.5, 3.5), (hx+3.0, 0.0, 2.8)), # mirror close
+        (int(total*.63), (tx, -15.0, 5.0), (tx, 0.0, 2.0)),     # street
+        (int(total*.78), (tx+3.0, -9.0, 3.8), (tx+1.2, 0.0, 2.6)), # shadow behind
+        (int(total*.91), (tx-1.0, -7.5, 3.0), (tx+0.5, 0.0, 2.7)), # twist close
+    ]
+    for frame, loc, target in beats:
+        camera.location = loc
+        look_at(camera, target)
+        camera.keyframe_insert(data_path="location", frame=frame)
+        camera.keyframe_insert(data_path="rotation_euler", frame=frame)
+    if camera.animation_data and camera.animation_data.action:
+        for fc in camera.animation_data.action.fcurves:
+            for point in fc.keyframe_points:
+                point.interpolation = "CONSTANT"
+
+    # Character blocking: school -> home -> street. The shadow acts first.
+    key_root(kai, 1, sx-2.0)
+    key_root(kai, int(total*.15), sx-0.7)
+    key_root(kai, int(total*.30), hx-2.0)
+    key_root(kai, int(total*.47), hx-0.4)
+    key_root(kai, int(total*.63), tx-2.0)
+    key_root(kai, int(total*.78), tx+0.1)
+    key_root(kai, total, tx+0.6)
+
+    key_root(milo, 1, sx+2.0)
+    key_root(milo, int(total*.15), sx+2.3)
+    key_root(milo, int(total*.30), hx-5.0)
+    key_root(milo, int(total*.63), tx+3.0)
+    key_root(milo, total, tx+3.0)
+
+    key_root(shade, 1, sx+1.0)
+    key_root(shade, int(total*.15), sx+2.8)
+    key_root(shade, int(total*.30), hx+0.5)
+    key_root(shade, int(total*.47), hx+3.0)
+    key_root(shade, int(total*.63), tx+0.5)
+    key_root(shade, int(total*.78), tx+1.5)
+    key_root(shade, total, tx+1.5)
+
+    # Expressive gestures and simple walk cycles at key story beats.
+    for rig, start in ((kai, 1), (milo, 1), (shade, 1)):
+        for idx, pivot in enumerate(rig["arms"]):
+            key_rotation(pivot, start, 0, 0.0)
+            key_rotation(pivot, int(total*.12), 0, (-0.65 if idx == 0 else 0.65))
+            key_rotation(pivot, int(total*.20), 0, 0.0)
+    key_rotation(kai["arms"][0], int(total*.17), 0, -1.05)  # points at shadow
+    key_rotation(kai["arms"][0], int(total*.24), 0, 0.0)
+    key_rotation(kai["arms"][1], int(total*.48), 0, -1.15)  # reaches toward mirror
+    key_rotation(kai["arms"][1], int(total*.56), 0, 0.0)
+    key_rotation(shade["arms"][0], int(total*.40), 0, -1.35) # mirror waves first
+    key_rotation(shade["arms"][0], int(total*.53), 0, 0.0)
+    key_rotation(shade["arms"][1], int(total*.82), 0, -1.4)  # points behind Kai
+    key_rotation(kai["arms"][0], int(total*.84), 0, -1.2)    # Kai recoils
+    key_rotation(kai["arms"][0], int(total*.90), 0, 0.0)
+
+    for rig in (kai, milo, shade):
+        for i, pivot in enumerate(rig["legs"]):
+            key_rotation(pivot, 1, 0, 0.0)
+            key_rotation(pivot, int(total*.10), 0, (0.45 if i == 0 else -0.45))
+            key_rotation(pivot, int(total*.18), 0, (-0.45 if i == 0 else 0.45))
+            key_rotation(pivot, int(total*.26), 0, 0.0)
+
+    # Dramatic lighting: warm school, cold home, blue/red street contrast.
+    bpy.ops.object.light_add(type="AREA", location=(sx, -7, 10))
+    key = bpy.context.object
+    key.data.energy = 1900
+    key.data.shape = "DISK"
+    key.data.size = 9
+    key.rotation_euler = (math.radians(25), 0, 0)
+    bpy.ops.object.light_add(type="AREA", location=(hx-4, -3, 6))
+    warm = bpy.context.object
+    warm.data.energy = 1300
+    warm.data.color = (1.0, 0.55, 0.28)
+    warm.data.size = 7
+    bpy.ops.object.light_add(type="AREA", location=(tx+4, -3, 7))
+    rim = bpy.context.object
+    rim.data.energy = 1800
+    rim.data.color = (0.12, 0.28, 1.0)
+    rim.data.size = 6
+
+    scene = bpy.context.scene
+    engine_items = bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    available_engines = {item.identifier for item in engine_items}
+    if "BLENDER_EEVEE_NEXT" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
+    try:
+        scene.eevee.taa_render_samples = 24
+    except (AttributeError, TypeError):
+        pass
+
+    scene.render.resolution_x = 540
+    scene.render.resolution_y = 960
+    scene.render.resolution_percentage = 100
+    scene.render.fps = fps
+    scene.frame_start = 1
+    scene.frame_end = total
+    scene.world.color = (0.018, 0.018, 0.025)
+    scene.view_settings.view_transform = "Standard"
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    return scene
+
+
+def story_lines(premise, duration):
+    low = premise.lower()
+    if "shadow" not in low and "tomorrow" not in low:
+        # First production pass deliberately uses one fully staged story.
+        low = "your shadow shows tomorrow"
+    beats = [
+        (0.0, .10, "IN THIS WORLD, YOUR SHADOW SHOWS TOMORROW."),
+        (.10, .21, "MILO LAUGHED. 'THAT'S JUST A MYTH.'"),
+        (.21, .32, "THEN MY SHADOW MOVED BEFORE I DID."),
+        (.32, .43, "I RAN HOME AND CHECKED THE MIRROR."),
+        (.43, .55, "MY REFLECTION WAS WAVING AT ME."),
+        (.55, .67, "BUT MY HANDS WERE BOTH DOWN."),
+        (.67, .79, "THAT NIGHT, THE SHADOW FOLLOWED US."),
+        (.79, .90, "IT POINTED BEHIND ME. I TURNED AROUND..."),
+        (.90, 1.0, "MILO HAD NO SHADOW AT ALL."),
+    ]
+    return [(a*duration, b*duration, text) for a, b, text in beats]
 
 
 if __name__ == "__main__":
