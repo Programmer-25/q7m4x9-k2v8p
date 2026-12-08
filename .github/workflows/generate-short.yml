@@ -1,9 +1,6 @@
 name: Generate a Short
 
 on:
-  push:
-    paths:
-      - '.github/workflows/generate-short.yml'
   workflow_dispatch:
     inputs:
       premise:
