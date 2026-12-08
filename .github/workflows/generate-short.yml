@@ -39,8 +39,8 @@ jobs:
 
       - name: Render the short
         env:
-          PREMISE: ${{ inputs.premise }}
-          DURATION: ${{ inputs.duration }}
+          PREMISE: ${{ inputs.premise || '' }}
+          DURATION: ${{ inputs.duration || '15' }}
         run: |
           mkdir -p output
           blender --background --python studio/render_short.py -- \
