@@ -1,5 +1,7 @@
 """Render an original, Roblox-inspired vertical story short with Blender.
 
+Cloud-runner compatibility fixes are verified by the workflow on renderer changes.
+
 Run through Blender:
   blender --background --python studio/render_short.py -- --duration 15 --output output/preview.mp4
 """
