@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/roblox-smoke-test.yml"
+      - "studio/roblox_smoke_test.luau"
 
 permissions:
   contents: read
@@ -28,13 +29,9 @@ jobs:
           $ProgressPreference = "SilentlyContinue"
           $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
           Invoke-WebRequest -Uri "https://setup.rbxcdn.com/RobloxStudioInstaller.exe" -OutFile $installer
-          if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 1000000) {
-            throw "Official Roblox Studio installer download is missing or unexpectedly small."
-          }
+          if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 1000000) { throw "Official Roblox Studio installer download is missing or unexpectedly small." }
           $signature = Get-AuthenticodeSignature -FilePath $installer
-          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike "*O=Roblox Corporation*") {
-            throw "Roblox installer signature validation failed: $($signature.Status); $($signature.SignerCertificate.Subject)"
-          }
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike "*O=Roblox Corporation*") { throw "Roblox installer signature validation failed: $($signature.Status); $($signature.SignerCertificate.Subject)" }
           Write-Host "Verified official Roblox installer: $((Get-Item $installer).Length) bytes"
 
       - name: Install Roblox Studio
@@ -42,63 +39,48 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
-          $versionRoots = @(
-            (Join-Path $env:ProgramFiles "Roblox\Versions"),
-            (Join-Path $env:LOCALAPPDATA "Roblox\Versions")
-          )
           Start-Process -FilePath $installer
+          $versionRoots = @((Join-Path $env:ProgramFiles "Roblox\Versions"), (Join-Path $env:LOCALAPPDATA "Roblox\Versions"))
           $deadline = (Get-Date).AddMinutes(5)
           $studio = $null
           do {
             Start-Sleep -Seconds 5
-            $found = foreach ($root in $versionRoots) {
-              if (Test-Path $root) {
-                Get-ChildItem -Path $root -Filter "RobloxStudioBeta.exe" -File -Recurse -ErrorAction SilentlyContinue
-              }
-            }
+            $found = foreach ($root in $versionRoots) { if (Test-Path $root) { Get-ChildItem -Path $root -Filter "RobloxStudioBeta.exe" -File -Recurse -ErrorAction SilentlyContinue } }
             $studio = $found | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           } until ($studio -or (Get-Date) -gt $deadline)
-          if (!$studio) {
-            $statusFile = Join-Path $env:LOCALAPPDATA "Roblox\RobloxStudioInstaller\InstallerInfo.log"
-            if (Test-Path $statusFile) { Get-Content $statusFile -Tail 100 }
-            throw "RobloxStudioBeta.exe was not found in either supported install directory."
-          }
+          if (!$studio) { throw "RobloxStudioBeta.exe was not found in either supported install directory." }
           "ROBLOX_STUDIO_PATH=$($studio.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host "Installed Studio: $($studio.FullName)"
           Write-Host "Studio executable size: $($studio.Length) bytes"
 
-      - name: Run a real Roblox engine scene-build test
+      - name: Run Roblox CLI and capture diagnostic logs
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $output = Join-Path $env:RUNNER_TEMP "roblox-studio-smoke-output.log"
+          $stdout = Join-Path $env:RUNNER_TEMP "roblox-studio-stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "roblox-studio-stderr.log"
           $script = Join-Path $env:GITHUB_WORKSPACE "studio\roblox_smoke_test.luau"
-          $arguments = @(
-            "--task", "RunScript",
-            "--runScriptFile", $script,
-            "--outputFile", $output,
-            "--quitAfterExecution"
-          )
-          Write-Host "Launching Roblox Studio CLI..."
-          $process = Start-Process -FilePath $env:ROBLOX_STUDIO_PATH -ArgumentList $arguments -PassThru
-          if (!$process.WaitForExit(600000)) {
-            Stop-Process -Id $process.Id -Force
-            throw "Roblox Studio script execution timed out."
-          }
-          Write-Host "Studio exit code: $($process.ExitCode)"
-          if (!(Test-Path $output)) {
-            throw "Roblox Studio did not create its script output log."
-          }
-          Get-Content $output
-          if ((Get-Content $output -Raw) -notmatch "ROBLOX_CLOUD_SMOKE_TEST_OK") {
-            throw "Roblox Studio did not report the expected scene-build success marker."
-          }
+          $cliArgs = @("--task", "RunScript", "--runScriptFile", $script, "--outputFile", $output, "--quitAfterExecution")
+          Write-Host "Studio CLI: $env:ROBLOX_STUDIO_PATH"
+          Write-Host "Script: $script"
+          $process = Start-Process -FilePath $env:ROBLOX_STUDIO_PATH -ArgumentList $cliArgs -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $deadline = (Get-Date).AddMinutes(5)
+          while (!$process.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2; $process.Refresh() }
+          if (!$process.HasExited) { Write-Host "Studio still running after 5 minutes; terminating for diagnostics."; Stop-Process -Id $process.Id -Force } else { Write-Host "Studio exit code: $($process.ExitCode)" }
+          foreach ($file in @($stdout, $stderr, $output)) { if (Test-Path $file) { Write-Host "===== $([IO.Path]::GetFileName($file)) ====="; Get-Content $file -Tail 250 } else { Write-Host "MISSING: $file" } }
+          $studioLogs = Join-Path $env:LOCALAPPDATA "Roblox\logs"
+          if (Test-Path $studioLogs) { $latestLogs = Get-ChildItem $studioLogs -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5; foreach ($log in $latestLogs) { Write-Host "===== Studio log: $($log.Name) ====="; Get-Content $log.FullName -Tail 200 } }
+          if (!(Test-Path $output) -or (Get-Content $output -Raw) -notmatch "ROBLOX_CLOUD_SMOKE_TEST_OK") { throw "Roblox Studio CLI did not produce the expected success marker. Diagnostic logs are uploaded." }
           "ROBLOX_STUDIO_SMOKE_TEST_OK" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Upload Studio smoke-test log
+      - name: Upload all Roblox diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: roblox-studio-smoke-test-log
-          path: ${{ runner.temp }}/roblox-studio-smoke-output.log
-          if-no-files-found: ignore
-          retention-days: 3
+          name: roblox-studio-diagnostics
+          path: |
+            ${{ runner.temp }}/roblox-studio-*.log
+            ${{ env.LOCALAPPDATA }}/Roblox/logs/*.log
+          if-no-files-found: warn
+          retention-days: 5
