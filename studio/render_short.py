@@ -189,8 +189,9 @@ def make_scene(duration):
     rim.rotation_euler = (math.radians(20), 0, math.radians(-35))
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = 16
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE"
+    if hasattr(scene, "eevee"):
+        scene.eevee.taa_render_samples = 16
     scene.render.resolution_x = 540
     scene.render.resolution_y = 960
     scene.render.resolution_percentage = 100
@@ -212,11 +213,11 @@ def make_scene(duration):
     key_location(friend, int(end * 0.62), 1.45)
     key_location(friend, end, 1.7)
 
-    # Subtle bobbing keeps the characters from feeling completely static.
+    # Add a subtle vertical bob without overwriting the horizontal entrance keys.
     for obj, phase in ((hero, 0), (friend, 6)):
         for frame in (1 + phase, int(end * 0.5) + phase, end):
-            obj.location.z = 0.07 if frame % 2 else 0.0
-            obj.keyframe_insert(data_path="location", frame=frame)
+            obj.location.z = 0.05 if frame % 2 else 0.0
+            obj.keyframe_insert(data_path="location", index=2, frame=frame)
 
     # Smooth interpolation for camera and character movement.
     for obj in (hero, friend, camera, orb):
