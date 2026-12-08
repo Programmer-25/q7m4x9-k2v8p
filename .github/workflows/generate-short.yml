@@ -11,7 +11,7 @@ on:
         description: Preview length
         required: true
         type: choice
-        default: "15"
+        default: "45"
         options:
           - "45"
           - "60"
