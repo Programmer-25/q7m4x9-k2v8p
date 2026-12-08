@@ -13,9 +13,12 @@ on:
         type: choice
         default: "15"
         options:
-          - "15"
-          - "20"
-          - "25"
+          - "45"
+          - "60"
+  push:
+    paths:
+      - "studio/render_short.py"
+      - ".github/workflows/generate-short.yml"
 
 permissions:
   contents: read
@@ -37,10 +40,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender ffmpeg libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0
 
+      - name: Validate Python syntax
+        run: python -m py_compile studio/render_short.py
+
+      - name: Report renderer versions
+        run: |
+          blender --version
+          ffmpeg -version | head -n 2
+
       - name: Render the short
         env:
           PREMISE: ${{ inputs.premise || '' }}
-          DURATION: ${{ inputs.duration || '15' }}
+          DURATION: ${{ inputs.duration || '45' }}
         run: |
           mkdir -p output
           blender --background --python studio/render_short.py -- \
