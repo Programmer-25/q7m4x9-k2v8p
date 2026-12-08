@@ -101,7 +101,7 @@ def key_location(obj, frame, x, z=0.0):
     obj.keyframe_insert(data_path="location", frame=frame)
 
 
-def make_scene(duration):
+def make_scene(duration, premise):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
@@ -136,26 +136,52 @@ def make_scene(duration):
     orb = bpy.context.object
     orb.name = "Mystery orb"
     orb.data.materials.append(orb_mat)
+
+    # A story-specific floating sign gives each premise a recognizable visual cue.
+    premise_lower = premise.lower()
+    if "three lives" in premise_lower or "3 lives" in premise_lower:
+        sign_text = "3 LIVES"
+    elif "shadow" in premise_lower:
+        sign_text = "TOMORROW"
+    elif "midnight" in premise_lower or "time freezes" in premise_lower:
+        sign_text = "00:00"
+    elif "superpower" in premise_lower:
+        sign_text = "NEW POWER"
+    elif "lie" in premise_lower:
+        sign_text = "TRUTH?"
+    else:
+        sign_text = "IN THIS WORLD"
+
+    sign_curve = bpy.data.curves.new("Story marker text", type="FONT")
+    sign_curve.body = sign_text
+    sign_curve.align_x = "CENTER"
+    sign_curve.size = 0.42
+    sign_curve.extrude = 0.012
+    sign_obj = bpy.data.objects.new("Story marker", sign_curve)
+    bpy.context.collection.objects.link(sign_obj)
+    sign_obj.location = (0.0, -0.75, 5.25)
+    sign_obj.rotation_euler = (math.radians(90), 0.0, 0.0)
+    sign_obj.data.materials.append(gold)
     for poly in orb.data.polygons:
         poly.use_smooth = True
     orb.keyframe_insert(data_path="location", frame=1)
     orb.location.z = 4.55
-    orb.keyframe_insert(data_path="location", frame=max(2, int(duration * 6)))
+    orb.keyframe_insert(data_path="location", frame=max(2, int(duration * 7.5)))
     orb.location.z = 4.2
-    orb.keyframe_insert(data_path="location", frame=duration * 12)
+    orb.keyframe_insert(data_path="location", frame=duration * 15)
 
-    bpy.ops.object.camera_add(location=(0, -19, 6.0))
+    bpy.ops.object.camera_add(location=(0, -14, 5.2))
     camera = bpy.context.object
-    direction = Vector((0, 0.5, 2.4)) - camera.location
+    direction = Vector((0, 0.35, 2.35)) - camera.location
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-    camera.data.lens = 48
+    camera.data.lens = 52
     bpy.context.scene.camera = camera
     camera.location.x = -0.4
     camera.keyframe_insert(data_path="location", frame=1)
     camera.location.x = 0.4
-    camera.keyframe_insert(data_path="location", frame=duration * 6)
+    camera.keyframe_insert(data_path="location", frame=int(duration * 7.5))
     camera.location.x = 0.0
-    camera.keyframe_insert(data_path="location", frame=duration * 12)
+    camera.keyframe_insert(data_path="location", frame=duration * 15)
 
     bpy.ops.object.light_add(type="AREA", location=(0, -8, 10))
     key = bpy.context.object
@@ -188,12 +214,12 @@ def make_scene(duration):
     except (AttributeError, TypeError):
         pass
 
-    scene.render.resolution_x = 540
-    scene.render.resolution_y = 960
+    scene.render.resolution_x = 720
+    scene.render.resolution_y = 1280
     scene.render.resolution_percentage = 100
-    scene.render.fps = 12
+    scene.render.fps = 15
     scene.frame_start = 1
-    scene.frame_end = duration * 12
+    scene.frame_end = duration * 15
     scene.world.color = (0.025, 0.025, 0.025)
 
     # Use Blender's Standard transform and leave its default look untouched.
@@ -305,7 +331,7 @@ def main():
     work.mkdir(parents=True)
 
     premise = args.premise.strip() or BUILT_IN_IDEAS[0]
-    scene = make_scene(args.duration)
+    scene = make_scene(args.duration, premise)
     scene.render.filepath = str(work / "frame_")
     print(f"Rendering premise: {premise}", flush=True)
     bpy.ops.render.render(animation=True)
@@ -314,10 +340,10 @@ def main():
     write_srt(story_lines(premise, args.duration), srt_path)
     pattern = str(work / "frame_%04d.png")
     command = [
-        "ffmpeg", "-y", "-framerate", "12", "-start_number", "1",
+        "ffmpeg", "-y", "-framerate", "15", "-start_number", "1",
         "-i", pattern, "-i", str(srt_path),
-        "-vf", "subtitles=" + str(srt_path) + ":force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=90'",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-vf", "subtitles=" + str(srt_path) + ":force_style='FontName=DejaVu Sans,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=65'",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "21",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
         "-t", str(args.duration), str(output),
     ]
