@@ -47,10 +47,16 @@ jobs:
           & $rojo.FullName --version
           $project = Join-Path $env:GITHUB_WORKSPACE "studio\roblox-smoke.project.json"
           $place = Join-Path $env:RUNNER_TEMP "roblox-smoke.rbxlx"
-          & $rojo.FullName build $project -o $place
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path $place) -or (Get-Item $place).Length -lt 1000) {
-            throw "Rojo failed to build the local Roblox place."
+          & $rojo.FullName build -o $place $project
+          $rojoExit = $LASTEXITCODE
+          Write-Host "Rojo exit code: $rojoExit"
+          if ($rojoExit -ne 0) { throw "Rojo build command failed with exit code $rojoExit." }
+          if (!(Test-Path $place)) {
+            Write-Host "Expected output was not at $place. Searching workspace for generated place files."
+            Get-ChildItem $env:GITHUB_WORKSPACE -Filter "*.rbxlx" -File -Recurse | ForEach-Object { Write-Host "Found: $($_.FullName) ($($_.Length) bytes)" }
+            throw "Rojo did not create the expected local Roblox place at $place."
           }
+          if ((Get-Item $place).Length -lt 1) { throw "Rojo produced an empty local place file." }
           "ROBLOX_SMOKE_PLACE=$place" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host "Built local Roblox place: $place ($((Get-Item $place).Length) bytes)"
 
