@@ -88,6 +88,23 @@ jobs:
           Write-Host "Roblox Studio installation completed: $($studio.FullName)"
           Write-Host "Executable size: $($studio.Length) bytes"
 
+      - name: Verify Studio command-line engine access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apiDump = Join-Path $env:RUNNER_TEMP "roblox-studio-api.json"
+          $apiProcess = Start-Process -FilePath $env:ROBLOX_STUDIO_PATH -ArgumentList @("--api", $apiDump) -PassThru
+          if (!$apiProcess.WaitForExit(120000)) {
+            Stop-Process -Id $apiProcess.Id -Force
+            throw "Studio --api command timed out."
+          }
+          Write-Host "Studio --api exit code: $($apiProcess.ExitCode)"
+          if (!(Test-Path $apiDump) -or (Get-Item $apiDump).Length -lt 10000) {
+            throw "Studio --api did not produce a valid API dump."
+          }
+          $api = Get-Content $apiDump -Raw | ConvertFrom-Json
+          Write-Host "Studio API dump verified: $((Get-Item $apiDump).Length) bytes"
+
       - name: Run Roblox CLI and capture diagnostic logs
         shell: pwsh
         run: |
