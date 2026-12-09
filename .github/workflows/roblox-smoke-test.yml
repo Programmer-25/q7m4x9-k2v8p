@@ -96,9 +96,15 @@ jobs:
           $stdout = Join-Path $env:RUNNER_TEMP "roblox-studio-stdout.log"
           $stderr = Join-Path $env:RUNNER_TEMP "roblox-studio-stderr.log"
           $script = Join-Path $env:GITHUB_WORKSPACE "studio\roblox_smoke_test.luau"
+          # The official installer auto-launches Studio on first install.
+          # Close that GUI instance so it cannot swallow the subsequent CLI request.
+          Get-Process RobloxStudioBeta -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
+
           $cliArgs = @("--task", "RunScript", "--runScriptFile", $script, "--outputFile", $output, "--quitAfterExecution")
           Write-Host "Studio CLI: $env:ROBLOX_STUDIO_PATH"
           Write-Host "Script: $script"
+          Write-Host "Arguments: $($cliArgs -join ' ')"
           $process = Start-Process -FilePath $env:ROBLOX_STUDIO_PATH -ArgumentList $cliArgs -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           $deadline = (Get-Date).AddMinutes(5)
           while (!$process.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2; $process.Refresh() }
