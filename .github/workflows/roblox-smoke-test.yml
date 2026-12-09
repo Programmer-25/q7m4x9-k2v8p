@@ -2,6 +2,10 @@ name: Roblox Studio Cloud Smoke Test
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/roblox-smoke-test.yml"
+      - "studio/roblox_smoke_test.luau"
 
 permissions:
   contents: read
