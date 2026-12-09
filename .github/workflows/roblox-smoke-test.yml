@@ -97,8 +97,10 @@ jobs:
             throw "Roblox installer did not report successful completion within 8 minutes."
           }
 
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
           $versionRoots = @(
             (Join-Path $env:ProgramFiles "Roblox\Versions"),
+            (Join-Path $programFilesX86 "Roblox\Versions"),
             (Join-Path $env:LOCALAPPDATA "Roblox\Versions")
           )
           $studio = $null
