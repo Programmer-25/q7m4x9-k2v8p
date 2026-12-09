@@ -34,6 +34,26 @@ jobs:
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike "*O=Roblox Corporation*") { throw "Roblox installer signature validation failed: $($signature.Status); $($signature.SignerCertificate.Subject)" }
           Write-Host "Verified official Roblox installer: $((Get-Item $installer).Length) bytes"
 
+      - name: Build a local Roblox place with Rojo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "rojo-7.7.1-windows-x86_64.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "rojo"
+          Invoke-WebRequest -Uri "https://github.com/rojo-rbx/rojo/releases/download/v7.7.1/rojo-7.7.1-windows-x86_64.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          $rojo = Get-ChildItem $extract -Filter "rojo.exe" -File -Recurse | Select-Object -First 1
+          if (!$rojo) { throw "Rojo CLI executable was not found in the official release archive." }
+          & $rojo.FullName --version
+          $project = Join-Path $env:GITHUB_WORKSPACE "studio\roblox-smoke.project.json"
+          $place = Join-Path $env:RUNNER_TEMP "roblox-smoke.rbxlx"
+          & $rojo.FullName build $project -o $place
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $place) -or (Get-Item $place).Length -lt 1000) {
+            throw "Rojo failed to build the local Roblox place."
+          }
+          "ROBLOX_SMOKE_PLACE=$place" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Built local Roblox place: $place ($((Get-Item $place).Length) bytes)"
+
       - name: Install Roblox Studio
         shell: pwsh
         run: |
@@ -118,7 +138,7 @@ jobs:
           Get-Process RobloxStudioBeta -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 3
 
-          $cliArgs = @("--task", "RunScript", "--runScriptFile", $script, "--outputFile", $output, "--quitAfterExecution")
+          $cliArgs = @("--task", "RunScript", "--localPlaceFile", $env:ROBLOX_SMOKE_PLACE, "--runScriptFile", $script, "--outputFile", $output, "--quitAfterExecution")
           Write-Host "Studio CLI: $env:ROBLOX_STUDIO_PATH"
           Write-Host "Script: $script"
           Write-Host "Arguments: $($cliArgs -join ' ')"
