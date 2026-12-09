@@ -39,19 +39,54 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $installer = Join-Path $env:RUNNER_TEMP "RobloxStudioInstaller.exe"
-          Start-Process -FilePath $installer
-          $versionRoots = @((Join-Path $env:ProgramFiles "Roblox\Versions"), (Join-Path $env:LOCALAPPDATA "Roblox\Versions"))
-          $deadline = (Get-Date).AddMinutes(5)
-          $studio = $null
+          $installerLogDir = Join-Path $env:LOCALAPPDATA "Roblox\logs"
+          $statusFile = Join-Path $env:LOCALAPPDATA "Roblox\RobloxStudioInstaller\InstallerInfo.log"
+          Start-Process -FilePath $installer | Out-Null
+
+          # The version executable appears before installation is complete.
+          # Wait for Roblox's own installer log to report full completion.
+          $deadline = (Get-Date).AddMinutes(8)
+          $complete = $false
           do {
             Start-Sleep -Seconds 5
-            $found = foreach ($root in $versionRoots) { if (Test-Path $root) { Get-ChildItem -Path $root -Filter "RobloxStudioBeta.exe" -File -Recurse -ErrorAction SilentlyContinue } }
-            $studio = $found | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          } until ($studio -or (Get-Date) -gt $deadline)
-          if (!$studio) { throw "RobloxStudioBeta.exe was not found in either supported install directory." }
+            if (Test-Path $installerLogDir) {
+              $log = Get-ChildItem $installerLogDir -Filter "RobloxStudioInstaller_*.log" -File |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($log) {
+                $logText = Get-Content $log.FullName -Raw -ErrorAction SilentlyContinue
+                if ($logText -match "Installer thread completed successfully") { $complete = $true }
+              }
+            }
+            if (Test-Path $statusFile) {
+              Write-Host "Installer status: $((Get-Content $statusFile -Raw).Trim())"
+            }
+          } until ($complete -or (Get-Date) -gt $deadline)
+
+          if (!$complete) {
+            if (Test-Path $installerLogDir) {
+              Get-ChildItem $installerLogDir -Filter "RobloxStudioInstaller_*.log" -File |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+                ForEach-Object { Get-Content $_.FullName -Tail 100 }
+            }
+            throw "Roblox installer did not report successful completion within 8 minutes."
+          }
+
+          $versionRoots = @(
+            (Join-Path $env:ProgramFiles "Roblox\Versions"),
+            (Join-Path $env:LOCALAPPDATA "Roblox\Versions")
+          )
+          $studio = $null
+          foreach ($root in $versionRoots) {
+            if (Test-Path $root) {
+              $studio = Get-ChildItem -Path $root -Filter "RobloxStudioBeta.exe" -File -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($studio) { break }
+            }
+          }
+          if (!$studio) { throw "Installer completed but RobloxStudioBeta.exe was not found." }
           "ROBLOX_STUDIO_PATH=$($studio.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Installed Studio: $($studio.FullName)"
-          Write-Host "Studio executable size: $($studio.Length) bytes"
+          Write-Host "Roblox Studio installation completed: $($studio.FullName)"
+          Write-Host "Executable size: $($studio.Length) bytes"
 
       - name: Run Roblox CLI and capture diagnostic logs
         shell: pwsh
@@ -74,13 +109,28 @@ jobs:
           if (!(Test-Path $output) -or (Get-Content $output -Raw) -notmatch "ROBLOX_CLOUD_SMOKE_TEST_OK") { throw "Roblox Studio CLI did not produce the expected success marker. Diagnostic logs are uploaded." }
           "ROBLOX_STUDIO_SMOKE_TEST_OK" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+      - name: Collect diagnostic files
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $destination = Join-Path $env:GITHUB_WORKSPACE "roblox-diagnostics"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Get-ChildItem $env:RUNNER_TEMP -Filter "roblox-studio-*.log" -File |
+            Copy-Item -Destination $destination -Force
+          $studioLogs = Join-Path $env:LOCALAPPDATA "Roblox\logs"
+          if (Test-Path $studioLogs) {
+            Get-ChildItem $studioLogs -Filter "*.log" -File |
+              Copy-Item -Destination $destination -Force
+          }
+          $statusFile = Join-Path $env:LOCALAPPDATA "Roblox\RobloxStudioInstaller\InstallerInfo.log"
+          if (Test-Path $statusFile) { Copy-Item $statusFile -Destination $destination -Force }
+
       - name: Upload all Roblox diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: roblox-studio-diagnostics
-          path: |
-            ${{ runner.temp }}/roblox-studio-*.log
-            ${{ env.LOCALAPPDATA }}/Roblox/logs/*.log
+          path: roblox-diagnostics/
           if-no-files-found: warn
           retention-days: 5
