@@ -1,31 +1,31 @@
-# In This World Studio
+# Original 3D Shorts Studio
 
-A free-tier-friendly prototype for creating original, Roblox-inspired vertical story shorts. Rendering runs in GitHub Actions, so your personal PC does not need to stay on.
+A free-tier-friendly cloud prototype for making original vertical 3D explainer Shorts. Rendering runs in GitHub Actions, so your PC does not need to stay on. Nothing is published automatically.
 
-## Current prototype
+## New 3D explainer renderer
 
-- Blender creates an original block-style 3D scene with two characters, a city backdrop, lighting, a floating story prop, and simple character/camera animation.
-- FFmpeg turns rendered frames into a vertical MP4 and burns in story captions.
-- GitHub Actions stores the preview as an artifact for 7 days.
-- The workflow is manual. Nothing is uploaded to YouTube.
+Workflow: **Actions → Generate 3D Explainer Short → Run workflow**.
 
-## Create a preview from your phone
+- Starts with a 12-second render test; 30- and 45-second options are available.
+- Procedurally builds an original 3D bedroom, character, props, and cinematic camera shots in Blender.
+- Adds original narration with local text-to-speech, captions, an ambient audio bed, and a vertical MP4 encode.
+- Uploads the MP4 and subtitle file as a 7-day GitHub Actions artifact.
+- Manual-only: it runs only when you start it.
 
-1. Open the repository's **Actions** tab.
-2. Select **Generate a Short**.
-3. Tap **Run workflow**.
-4. Optionally enter a premise. Leave it blank to use the built-in three-lives idea.
-5. Choose 15, 20, or 25 seconds, then run it.
-6. When the run finishes, open it and download the artifact named `in-this-world-preview-...`.
+The first built-in story is an explainer about sleep deprivation. This is a renderer prototype, not yet an automatic topic researcher or a general-purpose script/scene generator. The first successful render must still be reviewed for visual and audio quality before expanding the story library.
+
+## Previous prototype
+
+The older **Generate a Short** workflow and Roblox Studio smoke-test workflow are retained for reference. The Roblox smoke test is experimental and is not part of the new 3D explainer workflow.
 
 ## Important limitations
 
-- This is a visual proof of concept, not a finished automated Shorts studio.
-- The first version uses original procedural 3D assets and caption storytelling. It does not use Roblox Studio or copy another creator's characters, scripts, or assets.
-- There is no generated voiceover, approval dashboard, or YouTube publishing integration yet.
-- GitHub Actions has usage and runtime limits. Public repositories do not provide unlimited rendering.
-- Artifacts are temporary and expire after 7 days.
+- The current character and environment are procedural Blender assets. They are not yet at the quality level of a professional 3D animation studio.
+- The local free TTS voice is a temporary narration voice and may be replaced after the first render review.
+- GitHub Actions has usage and runtime limits; public repositories do not provide unlimited rendering.
+- Artifacts expire after 7 days.
+- No YouTube publishing integration is enabled.
 
-## Safety and secrets
+## Safety
 
-Never commit API keys, OAuth credentials, tokens, or personal information. No credentials are needed for this prototype. Publishing will remain disabled unless a later version adds an explicit approval step.
+Never commit API keys, OAuth credentials, Roblox cookies, or personal information. No credentials are needed for the renderer. Publishing remains disabled unless a later version adds an explicit approval step.
