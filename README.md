@@ -7,8 +7,8 @@ A free-tier-friendly cloud prototype for making original vertical 3D explainer S
 Workflow: **Actions → Generate 3D Explainer Short → Run workflow**.
 
 - Starts with a 12-second render test; 30- and 45-second options are available.
-- Procedurally builds an original 3D bedroom, character, props, and cinematic camera shots in Blender.
-- Adds original narration with local text-to-speech, captions, an ambient audio bed, and a vertical MP4 encode.
+- Builds an original 3D bedroom with layered set dressing, props, cinematic lighting, depth of field, and animated camera travel in Blender.
+- Adds original narration with local text-to-speech, captions, an ambient audio bed, and a vertical 720 × 1280 MP4 at 18 FPS.
 - Uploads the MP4 and subtitle file as a 7-day GitHub Actions artifact.
 - Manual-only: it runs only when you start it.
 
@@ -20,7 +20,7 @@ The older **Generate a Short** workflow remains available as a separate Blender-
 
 ## Important limitations
 
-- The current character and environment are procedural Blender assets. They are not yet at the quality level of a professional 3D animation studio.
+- The character and environment are procedural Blender assets; this is an original production prototype, not a replica of any creator's proprietary assets. They are not yet at the quality level of a professional 3D animation studio.
 - The local free TTS voice is a temporary narration voice and may be replaced after the first render review.
 - GitHub Actions has usage and runtime limits; public repositories do not provide unlimited rendering.
 - Artifacts expire after 7 days.
