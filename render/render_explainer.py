@@ -4,7 +4,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-FPS, WIDTH, HEIGHT = 12, 540, 960
+FPS, WIDTH, HEIGHT = 18, 720, 1280
 
 def get_args():
     av = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
@@ -84,6 +84,39 @@ def light(name,loc,power,color,size,target):
     l.data.energy=power; l.data.color=color; l.data.shape="DISK"; l.data.size=size
     l.rotation_euler=(Vector(target)-l.location).to_track_quat("-Z","Y").to_euler()
 
+def add_room_dressing():
+    rug=material("Textured midnight rug",(.018,.045,.075),.98)
+    trim=material("Dark walnut trim",(.055,.025,.014),.48)
+    paper=material("Warm paper",(.72,.62,.43),.9)
+    plant_green=material("Leaf green",(.035,.22,.105),.78)
+    ceramic=material("Ceramic blue",(.025,.18,.25),.3)
+    cube("Large woven rug",(0,.55,.025),(7.2,5.4,.06),rug,.12)
+    cube("Back wall baseboard",(0,4.56,.18),(11.5,.12,.28),trim,.025)
+    cube("Left wall baseboard",(-5.56,.2,.18),(.12,8.7,.28),trim,.025)
+    for x,z,shade in ((.1,4.65,paper),(1.35,4.65,ceramic),(4.7,4.15,paper)):
+        cube("Picture frame",(x,4.56,z),(1.0,.12,1.15),trim,.035)
+        cube("Picture mat",(x,4.485,z),(.84,.035,.99),shade,.01)
+        sphere("Picture abstract detail",(x,4.455,z+.08),(.22,.025,.28),ceramic)
+    for i,(x,h,col) in enumerate(((-4.65,.52,ceramic),(-4.42,.62,paper),(-4.18,.46,plant_green))):
+        book=cube("Desk book",(x,1.72,1.72+h/2),(.18,.52,h),col,.018)
+        book.rotation_euler[1]=(-.08,.04,.11)[i]
+    cube("Keyboard",(-3.8,1.48,1.68),(.9,.28,.045),trim,.025)
+    for x in (-4.4,-3.2):
+        sphere("Desk speaker",(x,2.05,1.9),(.12,.12,.22),black)
+    cube("Curtain rail",(-2.9,4.25,5.58),(3.45,.12,.10),trim,.04)
+    for x in (-4.42,-1.38):
+        cube("Curtain panel",(x,4.2,4.25),(.38,.18,2.55),blue,.08)
+        for dx in (-.11,0,.11):
+            cube("Curtain fold",(x+dx,4.08,4.25),(.035,.035,2.35),ceramic,.015)
+    cylinder("Plant pot",(4.55,2.45,.52),.28,.72,ceramic)
+    for i in range(7):
+        angle=i*math.tau/7
+        leaf=sphere("Plant leaf",(4.55+.28*math.cos(angle),2.45+.25*math.sin(angle),1.15),(.12,.12,.48),plant_green)
+        leaf.rotation_euler[1]=math.cos(angle)*.55
+        leaf.rotation_euler[0]=math.sin(angle)*.45
+    for y in (-3.7,-2.6,-1.5,-.4,.7,1.8,2.9,4.0):
+        cube("Floorboard seam",(0,y,.004),(11.3,.012,.008),trim,0)
+
 def build_scene(duration):
     bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
     wall=material("Warm plaster",(.29,.20,.15),.92)
@@ -122,9 +155,11 @@ def build_scene(duration):
     sphere("Hallucination head",(0,4,2.5),(.45,.35,.48),black)
     sphere("Hallucination body",(0,4,1.45),(.55,.34,.9),black)
     for x in (-.17,.17): sphere("Faint glowing eyes",(x,3.63,2.52),(.04,.025,.03),red)
+    add_room_dressing()
     rig=build_character(); rig["root"].location=(.2,-.2,0)
     cd=bpy.data.cameras.new("Cinematic lens"); cam=bpy.data.objects.new("Cinematic camera",cd)
-    bpy.context.collection.objects.link(cam); bpy.context.scene.camera=cam; cd.lens=48
+    bpy.context.collection.objects.link(cam); bpy.context.scene.camera=cam; cd.lens=42
+    cd.dof.use_dof=True; cd.dof.aperture_fstop=4.5
     total=duration*FPS
     shots=[
       (1,(7,-9.5,5.3),(.4,1,1.7)),
@@ -139,7 +174,12 @@ def build_scene(duration):
         cam.keyframe_insert(data_path="location",frame=frame); cam.keyframe_insert(data_path="rotation_euler",frame=frame)
     if cam.animation_data:
         for fc in cam.animation_data.action.fcurves:
-            for p in fc.keyframe_points: p.interpolation="CONSTANT"
+            for p in fc.keyframe_points:
+                p.interpolation="BEZIER"
+                p.handle_left_type="AUTO_CLAMPED"
+                p.handle_right_type="AUTO_CLAMPED"
+    focus=bpy.data.objects.new("Camera focus target",None); bpy.context.collection.objects.link(focus)
+    focus.location=(.2,-.1,2.55); cd.dof.focus_object=focus
     for i,arm in enumerate(rig["arms"]):
         for frame,angle in ((1,0),(int(total*.20),-.95 if i==0 else .95),(int(total*.34),0),
                             (int(total*.72),-1.2 if i==0 else 1.1),(total,0)):
@@ -157,11 +197,16 @@ def build_scene(duration):
     scene=bpy.context.scene
     engines={i.identifier for i in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}
     scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-    try: scene.eevee.taa_render_samples=16
+    try: scene.eevee.taa_render_samples=24
     except Exception: pass
     scene.render.resolution_x=WIDTH; scene.render.resolution_y=HEIGHT; scene.render.resolution_percentage=100
     scene.render.fps=FPS; scene.frame_start=1; scene.frame_end=total
-    scene.world.color=(.018,.018,.025); scene.view_settings.view_transform="Standard"
+    scene.render.use_motion_blur=True
+    scene.world.use_nodes=True
+    scene.world.node_tree.nodes["Background"].inputs["Color"].default_value=(.018,.024,.045,1)
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value=.28
+    scene.view_settings.view_transform="AgX"
+    scene.view_settings.look="AgX - Medium High Contrast"
     scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"
     return scene
 
@@ -227,7 +272,7 @@ def main():
         for i,(start,end,caption,_) in enumerate(beats,1):
             f.write(f"{i}\n{stamp(start)} --> {stamp(end)}\n{caption}\n\n")
     audio=make_audio(beats,a.duration,output.parent)
-    vf="subtitles="+str(srt)+":force_style='FontName=DejaVu Sans,FontSize=15,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=105'"
+    vf="subtitles="+str(srt)+":force_style='FontName=DejaVu Sans,FontSize=21,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=105'"
     cmd=["ffmpeg","-y","-framerate",str(FPS),"-start_number","1","-i",str(frames/"frame_%04d.png"),
          "-i",str(audio),"-vf",vf,"-c:v","libx264","-preset","veryfast","-crf","21",
          "-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(output)]
