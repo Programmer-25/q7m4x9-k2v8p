@@ -35,7 +35,7 @@ jobs:
           
       - name: Validate tools and Python syntax
         run: |
-          python -m py_compile studio/render_explainer.py
+          python -m py_compile render/render_explainer.py
           blender --version | head -n 2
           ffmpeg -version | head -n 1
           espeak-ng --version | head -n 1
@@ -46,7 +46,7 @@ jobs:
           DURATION: ${{ inputs.duration || '12' }}
         run: |
           mkdir -p output
-          blender --background --python studio/render_explainer.py -- \
+          blender --background --python render/render_explainer.py -- \
             --duration "$DURATION" \
             --output output/zack-style-explainer.mp4
 
