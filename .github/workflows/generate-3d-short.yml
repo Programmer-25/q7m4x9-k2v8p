@@ -1,6 +1,10 @@
 name: Generate 3D Explainer Short
 
 on:
+  push:
+    paths:
+      - '.github/workflows/generate-3d-short.yml'
+      - 'studio/render_explainer.py'
   workflow_dispatch:
     inputs:
       duration:
