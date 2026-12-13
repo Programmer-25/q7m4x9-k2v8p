@@ -1,9 +1,0 @@
-{
-  "name": "RobloxCloudSmokeTest",
-  "tree": {
-    "$className": "DataModel",
-    "Workspace": {
-      "$className": "Workspace"
-    }
-  }
-}
