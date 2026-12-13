@@ -27,7 +27,6 @@ def cube(name,loc,size,mat,bevel=.05):
     o.data.materials.append(mat)
     if bevel:
         b=o.modifiers.new("Soft edges","BEVEL"); b.width=bevel; b.segments=3
-        o.modifiers.new("Weighted normals","WEIGHTED_NORMAL")
     return o
 
 def sphere(name,loc,scale,mat):
