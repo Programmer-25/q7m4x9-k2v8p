@@ -1,6 +1,10 @@
 name: Generate 3D Explainer Short
 
 on:
+  push:
+    paths:
+      - '.github/workflows/generate-3d-short.yml'
+      - 'studio/render_explainer.py'
   workflow_dispatch:
     inputs:
       duration:
@@ -31,7 +35,7 @@ jobs:
       - name: Install rendering and narration tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg espeak-ng fonts-dejavu-core
+          sudo apt-get install -y blender ffmpeg espeak-ng fonts-dejavu-core libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libxext6
           
       - name: Validate tools and Python syntax
         run: |
