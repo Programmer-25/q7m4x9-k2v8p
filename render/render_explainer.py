@@ -102,10 +102,10 @@ def add_room_dressing():
         book.rotation_euler[1]=(-.08,.04,.11)[i]
     cube("Keyboard",(-3.8,1.48,1.68),(.9,.28,.045),trim,.025)
     for x in (-4.4,-3.2):
-        sphere("Desk speaker",(x,2.05,1.9),(.12,.12,.22),black)
+        sphere("Desk speaker",(x,2.05,1.9),(.12,.12,.22),trim)
     cube("Curtain rail",(-2.9,4.25,5.58),(3.45,.12,.10),trim,.04)
     for x in (-4.42,-1.38):
-        cube("Curtain panel",(x,4.2,4.25),(.38,.18,2.55),blue,.08)
+        cube("Curtain panel",(x,4.2,4.25),(.38,.18,2.55),ceramic,.08)
         for dx in (-.11,0,.11):
             cube("Curtain fold",(x+dx,4.08,4.25),(.035,.035,2.35),ceramic,.015)
     cylinder("Plant pot",(4.55,2.45,.52),.28,.72,ceramic)
