@@ -1,0 +1,81 @@
+name: Generate 3D Explainer Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Render length
+        required: true
+        type: choice
+        default: "12"
+        options:
+          - "12"
+          - "30"
+          - "45"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 3d-explainer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Install rendering and narration tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg espeak-ng fonts-dejavu-core
+          
+      - name: Validate tools and Python syntax
+        run: |
+          python -m py_compile studio/render_explainer.py
+          blender --version | head -n 2
+          ffmpeg -version | head -n 1
+          espeak-ng --version | head -n 1
+          ffmpeg -hide_banner -filters 2>&1 | grep subtitles
+
+      - name: Render original 3D explainer
+        env:
+          DURATION: ${{ inputs.duration || '12' }}
+        run: |
+          mkdir -p output
+          blender --background --python studio/render_explainer.py -- \
+            --duration "$DURATION" \
+            --output output/zack-style-explainer.mp4
+
+      - name: Verify finished video
+        run: |
+          test -s output/zack-style-explainer.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json output/zack-style-explainer.mp4
+          python - <<'PY'
+          import json, subprocess
+          p = subprocess.run([
+              "ffprobe", "-v", "error", "-show_entries",
+              "stream=codec_name,width,height", "-show_entries",
+              "format=duration,size", "-of", "json",
+              "output/zack-style-explainer.mp4"
+          ], capture_output=True, text=True, check=True)
+          d = json.loads(p.stdout)
+          v = next(s for s in d["streams"] if s["codec_name"] == "h264")
+          assert (v["width"], v["height"]) == (540, 960), d
+          assert any(s["codec_name"] == "aac" for s in d["streams"]), d
+          assert float(d["format"]["duration"]) >= 11.5, d
+          print("VIDEO_VALIDATION_OK")
+          PY
+
+      - name: Upload rendered Short
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3d-explainer-preview-${{ github.run_number }}
+          path: |
+            output/zack-style-explainer.mp4
+            output/captions.srt
+          if-no-files-found: error
+          retention-days: 7
