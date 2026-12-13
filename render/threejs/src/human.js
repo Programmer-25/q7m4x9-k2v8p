@@ -164,7 +164,7 @@ function fist(M, mat, side) {
 }
 
 // ---------- full character ----------
-// outfit: 'vest' | 'chainmail' | 'plate' | 'knight' | 'archer'
+// outfit: 'casual' | 'vest' | 'chainmail' | 'plate' | 'knight' | 'archer'
 export function makeHuman(outfit = 'plate', opts = {}) {
   const M = materials();
   const knight = outfit === 'knight';
