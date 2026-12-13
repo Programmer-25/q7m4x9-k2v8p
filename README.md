@@ -1,8 +1,8 @@
-# Original 3D Shorts Studio
+# Original 3D Shorts Generator
 
 A free-tier-friendly cloud prototype for making original vertical 3D explainer Shorts. Rendering runs in GitHub Actions, so your PC does not need to stay on. Nothing is published automatically.
 
-## New 3D explainer renderer
+## 3D explainer renderer
 
 Workflow: **Actions → Generate 3D Explainer Short → Run workflow**.
 
@@ -14,9 +14,9 @@ Workflow: **Actions → Generate 3D Explainer Short → Run workflow**.
 
 The first built-in story is an explainer about sleep deprivation. This is a renderer prototype, not yet an automatic topic researcher or a general-purpose script/scene generator. The first successful render must still be reviewed for visual and audio quality before expanding the story library.
 
-## Previous prototype
+## Alternate renderer
 
-The older **Generate a Short** workflow and Roblox Studio smoke-test workflow are retained for reference. The Roblox smoke test is experimental and is not part of the new 3D explainer workflow.
+The older **Generate a Short** workflow remains available as a separate Blender-based prototype.
 
 ## Important limitations
 
@@ -28,4 +28,4 @@ The older **Generate a Short** workflow and Roblox Studio smoke-test workflow ar
 
 ## Safety
 
-Never commit API keys, OAuth credentials, Roblox cookies, or personal information. No credentials are needed for the renderer. Publishing remains disabled unless a later version adds an explicit approval step.
+Never commit API keys, OAuth credentials, or personal information. No credentials are needed for either renderer. Publishing remains disabled unless a later version adds an explicit approval step.
