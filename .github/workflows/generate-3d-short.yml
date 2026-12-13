@@ -1,4 +1,4 @@
-name: Generate 3D Explainer Short
+name: Generate 3D Explainer Short (Three.js)
 
 on:
   workflow_dispatch:
@@ -11,13 +11,12 @@ on:
         options:
           - "12"
           - "30"
-          - "45"
 
 permissions:
   contents: read
 
 concurrency:
-  group: 3d-explainer-${{ github.ref }}
+  group: threejs-explainer-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -28,54 +27,79 @@ jobs:
       - name: Check out project
         uses: actions/checkout@v4
 
-      - name: Install rendering and narration tools
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: render/threejs/package.json
+
+      - name: Install rendering tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg espeak-ng fonts-dejavu-core libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6 libxext6
-          
-      - name: Validate tools and Python syntax
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          cd render/threejs
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Validate engine
         run: |
-          python -m py_compile render/render_explainer.py
-          blender --version | head -n 2
+          node --check render/threejs/render.mjs
+          node --check render/threejs/src/main.js
+          node --check render/threejs/src/shots.js
+          python -m py_compile render/threejs/make_audio.py
           ffmpeg -version | head -n 1
           espeak-ng --version | head -n 1
-          ffmpeg -hide_banner -filters 2>&1 | grep subtitles
 
-      - name: Render original 3D explainer
+      - name: Render sample frames
         env:
+          GL: swiftshader
+        run: |
+          mkdir -p output/stills
+          cd render/threejs
+          node render.mjs stills 1,5,9 ../../output/stills
+
+      - name: Render 3D animation
+        env:
+          GL: swiftshader
           DURATION: ${{ inputs.duration || '12' }}
         run: |
           mkdir -p output
-          blender --background --python render/render_explainer.py -- \
-            --duration "$DURATION" \
-            --output output/zack-style-explainer.mp4
+          cd render/threejs
+          node render.mjs video ../../output/silent.mp4 18 0 "$DURATION"
+
+      - name: Generate narration and audio
+        env:
+          DURATION: ${{ inputs.duration || '12' }}
+        run: |
+          python render/threejs/make_audio.py --duration "$DURATION" --output output/audio.m4a
+          ffmpeg -y -i output/silent.mp4 -i output/audio.m4a \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k \
+            -shortest output/threejs-explainer.mp4
 
       - name: Verify finished video
+        env:
+          DURATION: ${{ inputs.duration || '12' }}
         run: |
-          test -s output/zack-style-explainer.mp4
-          ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json output/zack-style-explainer.mp4
+          test -s output/threejs-explainer.mp4
           python - <<'PY'
-          import json, subprocess
-          p = subprocess.run([
-              "ffprobe", "-v", "error", "-show_entries",
-              "stream=codec_name,width,height", "-show_entries",
-              "format=duration,size", "-of", "json",
-              "output/zack-style-explainer.mp4"
-          ], capture_output=True, text=True, check=True)
-          d = json.loads(p.stdout)
-          v = next(s for s in d["streams"] if s["codec_name"] == "h264")
-          assert (v["width"], v["height"]) == (720, 1280), d
-          assert any(s["codec_name"] == "aac" for s in d["streams"]), d
-          assert float(d["format"]["duration"]) >= 11.5, d
-          print("VIDEO_VALIDATION_OK")
+          import json, os, subprocess
+          p=subprocess.run(["ffprobe","-v","error","-show_entries","stream=codec_name,width,height,r_frame_rate","-show_entries","format=duration,size","-of","json","output/threejs-explainer.mp4"],capture_output=True,text=True,check=True)
+          d=json.loads(p.stdout)
+          v=next(s for s in d["streams"] if s["codec_name"]=="h264")
+          assert (v["width"],v["height"])==(720,1280),d
+          assert v["r_frame_rate"]=="18/1",d
+          assert any(s["codec_name"]=="aac" for s in d["streams"]),d
+          assert float(d["format"]["duration"]) >= float(os.environ["DURATION"])-0.6,d
+          print("VIDEO_VALIDATION_OK",d)
           PY
 
-      - name: Upload rendered Short
+      - name: Upload rendered Short and review frames
         uses: actions/upload-artifact@v4
         with:
-          name: 3d-explainer-preview-${{ github.run_number }}
+          name: threejs-explainer-preview-${{ github.run_number }}
           path: |
-            output/zack-style-explainer.mp4
-            output/captions.srt
+            output/threejs-explainer.mp4
+            output/stills/
           if-no-files-found: error
           retention-days: 7
