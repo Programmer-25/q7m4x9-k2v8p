@@ -1,6 +1,10 @@
 name: Generate 3D Explainer Short (Three.js)
 
 on:
+  push:
+    paths:
+      - 'render/threejs/**'
+      - '.github/workflows/generate-3d-short.yml'
   workflow_dispatch:
     inputs:
       duration:
