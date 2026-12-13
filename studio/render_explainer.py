@@ -205,10 +205,13 @@ def make_audio(beats,duration,out):
                 q=max(-32767,min(32767,int(v*32767)))
                 buf.extend(struct.pack("<hh",q,q))
             w.writeframes(buf)
+    probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(voice)],capture_output=True,text=True,check=True)
+    voice_duration=float(probe.stdout.strip())
+    tempo=max(0.75,min(1.75,voice_duration/duration))
     mixed=out/"mixed.wav"
-    subprocess.run(["ffmpeg","-y","-i",str(voice),"-i",str(music),"-filter_complex",
-      "[0:a]volume=1.0[v];[1:a]volume=0.45[m];[v][m]amix=inputs=2:duration=first:dropout_transition=1,loudnorm=I=-16:TP=-1.5:LRA=11[a]",
-      "-map","[a]","-ar","44100",str(mixed)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    graph=f"[0:a]atempo={tempo:.4f},apad=pad_dur={duration},volume=1.0[v];[1:a]volume=0.45[m];[v][m]amix=inputs=2:duration=longest:dropout_transition=1,loudnorm=I=-16:TP=-1.5:LRA=11[a]"
+    subprocess.run(["ffmpeg","-y","-i",str(voice),"-i",str(music),"-filter_complex",graph,
+      "-map","[a]","-t",str(duration),"-ar","44100",str(mixed)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     return mixed
 
 def main():
