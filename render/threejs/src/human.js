@@ -202,7 +202,7 @@ export function makeHuman(outfit = 'plate', opts = {}) {
     const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
     el.add(sph(0.046 + thick, limbMat));
     el.add(cap(0.043 + thick, 0.21, limbMat));
-    const wr = new THREE.Group(); wr.position.y = -0.27; el.add(wr);
+    const wr = new THREE.Group(); wr.position.y = -0.19; el.add(wr);
     wr.add(fist(M, handMat, s));
     j[k + 'Sh'] = sh; j[k + 'El'] = el; j[k + 'Wr'] = wr;
     // legs
