@@ -1,6 +1,11 @@
 name: Generate 3D Explainer Short (Three.js)
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/test-render-trigger
   workflow_dispatch:
     inputs:
       duration:
