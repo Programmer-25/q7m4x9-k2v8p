@@ -71,7 +71,7 @@ function idle(h,t,extra={}) {
 
 function shot1({makeStage}) {
   const {scene}=baseScene(makeStage);
-  const h=character(scene,[0,1.02,-.2]); h.root.rotation.x=-Math.PI/2;
+  const h=character(scene,[0,.88,-.2]); h.root.scale.setScalar(1.12); h.root.rotation.x=-Math.PI/2;
   const cl=clock(scene,[2.25,1.2,.2],.9);
   const c=cam(38);
   return {scene,camera:c,update(t){
@@ -104,9 +104,9 @@ function shot3({makeStage}) {
     const k=smooth(range(t,.1,2.8));
     cl.g.rotation.y=t*.5; cl.hand1.rotation.z=-t*2.8; cl.hand2.rotation.z=t*1.8;
     h.setPose({head:[.12*k,0,.08*k],lSh:[-.25,0,.2],rSh:[-.25,0,-.2],lEl:[-.65*k,0,0],rEl:[-.65*k,0,0]});
-    h.setMouth(.25*k); glow.intensity=12*k;
+    h.setMouth(.25*k); glow.intensity=2.5*k;
     place(c,[lerp(2.2,2.0,k),lerp(2.6,2.35,k),lerp(6.4,5.9,k)],[.35,1.45,0]);
-    return {dof:{focus:3,aperture:.008,maxblur:.015},bloom:.65};
+    return {dof:{focus:5.8,aperture:.002,maxblur:.006},bloom:.28};
   }};
 }
 function shot4({makeStage}) {
