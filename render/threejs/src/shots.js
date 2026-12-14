@@ -71,7 +71,7 @@ function idle(h,t,extra={}) {
 
 function shot1({makeStage}) {
   const {scene}=baseScene(makeStage);
-  const h=character(scene,[0,.62,-.2]); h.root.rotation.x=-Math.PI/2;
+  const h=character(scene,[0,1.02,-.2]); h.root.rotation.x=-Math.PI/2;
   const cl=clock(scene,[2.25,1.2,.2],.9);
   const c=cam(38);
   return {scene,camera:c,update(t){
@@ -83,7 +83,7 @@ function shot1({makeStage}) {
 }
 function shot2({makeStage}) {
   const {scene}=baseScene(makeStage);
-  const h=character(scene,[0,0,0]); const cl=clock(scene,[2.1,1.4,-.1],.72);
+  const h=character(scene,[0,.62,0]); const cl=clock(scene,[2.1,1.4,-.1],.72);
   const c=cam(36);
   return {scene,camera:c,update(t){
     const k=smooth(range(t,.2,2.8));
@@ -97,7 +97,7 @@ function shot2({makeStage}) {
 }
 function shot3({makeStage}) {
   const {scene}=baseScene(makeStage);
-  const h=character(scene,[0,0,0]); const cl=clock(scene,[0,1.55,.4],1.8);
+  const h=character(scene,[0,0,0]); const cl=clock(scene,[0,1.55,.4],1.3);
   const c=cam(31);
   const glow=new THREE.PointLight(0xffb55e,0,2); glow.position.set(0,1.5,.7); scene.add(glow);
   return {scene,camera:c,update(t){
@@ -105,7 +105,7 @@ function shot3({makeStage}) {
     cl.g.rotation.y=t*.5; cl.hand1.rotation.z=-t*2.8; cl.hand2.rotation.z=t*1.8;
     h.setPose({head:[.12*k,0,.08*k],lSh:[-.25,0,.2],rSh:[-.25,0,-.2],lEl:[-.65*k,0,0],rEl:[-.65*k,0,0]});
     h.setMouth(.25*k); glow.intensity=12*k;
-    place(c,[lerp(1.5,.65,k),lerp(2.5,1.9,k),lerp(5,3.4,k)],[0,1.45,0]);
+    place(c,[lerp(1.9,1.45,k),lerp(2.7,2.25,k),lerp(5.8,5.0,k)],[0,1.45,.4]);
     return {dof:{focus:3,aperture:.008,maxblur:.015},bloom:.65};
   }};
 }
