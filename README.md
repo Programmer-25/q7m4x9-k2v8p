@@ -1,6 +1,6 @@
 # Original 3D Shorts Generator
 
-A free-tier-friendly cloud prototype for producing original vertical 3D explainer Shorts. Rendering runs in GitHub Actions, so your PC does not need to stay on. Nothing is published automatically.
+A $0-software-cost cloud prototype for producing original vertical 3D explainer Shorts. Rendering runs in GitHub Actions, so your PC does not need to stay on. Nothing is published automatically.
 
 ## Current renderer: Three.js
 
@@ -10,8 +10,8 @@ Workflow: **Actions → Generate 3D Explainer Short (Three.js) → Run workflow*
 - Reusable articulated cartoon character with facial expressions and pose controls.
 - Shot-by-shot animation with camera moves, depth of field, bloom, color grading, lighting and captions.
 - Procedural environments and props.
-- Optional Groq script generation using one request per render (openai/gpt-oss-20b).
-- Local Piper narration voice; eSpeak NG is retained as a fallback.
+- Fully offline narration generation: Piper is the primary local voice; eSpeak NG is the fallback.
+- No Groq, paid AI APIs, API keys, subscriptions, or usage-based generation services.
 - 720 × 1280, 18 FPS MP4.
 - Manual-only workflow; 12-second preview or 30-second full test.
 - Uploads the MP4, narration text and sample still frames as a 7-day artifact.
@@ -19,13 +19,9 @@ Workflow: **Actions → Generate 3D Explainer Short (Three.js) → Run workflow*
 
 The built-in sample story explores what sleep deprivation can do to attention and perception. It is a visual production test, not medical advice.
 
-## Groq setup
+## Cost and limits
 
-Add a repository Actions secret named GROQ_API_KEY to enable script generation. Without it, the workflow uses its built-in narration and still renders. The workflow makes at most one text-generation request per render; it does not call Groq repeatedly or use Groq for video rendering.
-
-Groq model availability and free-tier limits can change. The current configured model is openai/gpt-oss-20b; check the limits shown in your Groq account before increasing render frequency.
-
-Speech is generated locally with Piper, not Groq's paid text-to-speech endpoint. This keeps TTS character charges out of the workflow. eSpeak NG remains a fallback if Piper cannot start.
+The project uses free/open-source software and does not make paid API calls. GitHub Actions usage is subject to GitHub's current included limits and policies; free rendering is not unlimited. The workflow downloads the Piper voice model and installs its tools during each run. No API secrets are required.
 
 ## Engine attribution
 
@@ -41,4 +37,4 @@ The character rig, procedural materials, animation helpers, rendering shell and 
 
 ## Safety
 
-Never commit API keys, OAuth credentials, or personal information. Store the Groq key only as a GitHub Actions secret. No credentials are needed for rendering. Publishing remains disabled.
+Never commit API keys, OAuth credentials, or personal information. No credentials are needed for rendering. Publishing remains disabled.
