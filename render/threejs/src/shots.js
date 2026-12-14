@@ -97,7 +97,7 @@ function shot2({makeStage}) {
 }
 function shot3({makeStage}) {
   const {scene}=baseScene(makeStage);
-  const h=character(scene,[0,0,0]); const cl=clock(scene,[0,1.55,.4],1.3);
+  const h=character(scene,[0,0,0]); const cl=clock(scene,[1.0,1.55,0],1.05);
   const c=cam(31);
   const glow=new THREE.PointLight(0xffb55e,0,2); glow.position.set(0,1.5,.7); scene.add(glow);
   return {scene,camera:c,update(t){
@@ -105,7 +105,7 @@ function shot3({makeStage}) {
     cl.g.rotation.y=t*.5; cl.hand1.rotation.z=-t*2.8; cl.hand2.rotation.z=t*1.8;
     h.setPose({head:[.12*k,0,.08*k],lSh:[-.25,0,.2],rSh:[-.25,0,-.2],lEl:[-.65*k,0,0],rEl:[-.65*k,0,0]});
     h.setMouth(.25*k); glow.intensity=12*k;
-    place(c,[lerp(1.9,1.45,k),lerp(2.7,2.25,k),lerp(5.8,5.0,k)],[0,1.45,.4]);
+    place(c,[lerp(2.2,2.0,k),lerp(2.6,2.35,k),lerp(6.4,5.9,k)],[.35,1.45,0]);
     return {dof:{focus:3,aperture:.008,maxblur:.015},bloom:.65};
   }};
 }
