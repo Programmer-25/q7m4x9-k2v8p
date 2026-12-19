@@ -1,5 +1,8 @@
 name: Generate What-if Short
 on:
+  push:
+    paths:
+      - render/whatif/produce.py
   workflow_dispatch:
     inputs:
       topic:
@@ -54,7 +57,7 @@ jobs:
           PIPER_BIN: piper
           PIPER_MODEL: ${{ github.workspace }}/render/whatif/voices/en_US-lessac-medium.onnx
         run: |
-          python render/whatif/produce.py --topic '${{ inputs.topic || 'random' }}' --duration '${{ inputs.duration || '30' }}' --out output
+          python render/whatif/produce.py --topic '${{ inputs.topic || 'ai' }}' --duration '${{ inputs.duration || '30' }}' --out output
           test -s output/what-if-short.mp4
           test -s output/narration.txt
           test -s output/sources.txt
