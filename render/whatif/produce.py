@@ -10,7 +10,16 @@ T={
 "oceans_vanish":("WHAT IF EARTH LOST ITS OCEANS?","What if every ocean on Earth vanished?",["More than seventy percent of Earth’s surface is covered by ocean. Removing that water would expose vast basins and underwater mountain ranges.","The oceans move heat around the world. Without them, many regions would face far more extreme temperatures.","The water cycle would be devastated. Rainfall patterns would change dramatically, and familiar ecosystems would lose the water they depend on.","The seabed would not be a new continent ready for people. It is a harsh landscape, with deep trenches, steep slopes and no breathable air."],"ocean","#42D9C5","NOAA ocean facts: https://oceanservice.noaa.gov/facts/oceanwater.html | NASA Earth Observatory: https://earthobservatory.nasa.gov/")}
 
 def discover_with_groq(out,duration):
-    """One Groq request with built-in browser search; cache its result in this run's output."""
+    """One Groq request with built-in browser search; reuse a cached result on reruns."""
+    cached=out/"groq_script.json"
+    if cached.exists():
+      try:
+        data=json.loads(cached.read_text(encoding="utf-8"))
+        if data.get("title") and data.get("hook") and data.get("beats") and data.get("sources"):
+          print("GROQ_CACHE_HIT: reusing the existing researched script")
+          return data
+      except Exception:
+        pass
     key=os.getenv("GROQ_API_KEY","").strip()
     if not key:
         print("GROQ_UNAVAILABLE: no GROQ_API_KEY; using curated fallback")
