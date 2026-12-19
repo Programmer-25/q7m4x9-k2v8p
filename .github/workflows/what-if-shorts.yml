@@ -1,8 +1,5 @@
 name: Generate What-if Short
 on:
-  push:
-    paths:
-      - render/whatif/produce.py
   workflow_dispatch:
     inputs:
       topic:
