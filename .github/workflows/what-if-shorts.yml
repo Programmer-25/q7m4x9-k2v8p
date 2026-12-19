@@ -6,8 +6,8 @@ on:
         description: Choose a scenario (Random picks one)
         required: true
         type: choice
-        default: random
-        options: [random, earth_stops, moon_vanishes, gravity_doubles, sun_disappears, oceans_vanish]
+        default: ai
+        options: [ai, random, earth_stops, moon_vanishes, gravity_doubles, sun_disappears, oceans_vanish]
       duration:
         description: Video length
         required: true
@@ -43,8 +43,14 @@ jobs:
           python -m py_compile render/whatif/produce.py
           ffmpeg -version | head -n 1
           espeak-ng --version | head -n 1
+      - name: Restore script cache for this run
+        uses: actions/cache/restore@v4
+        with:
+          path: output/groq_script.json
+          key: whatif-groq-${{ runner.os }}-${{ github.run_id }}-${{ inputs.topic }}-${{ inputs.duration }}
       - name: Generate Short
         env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           PIPER_BIN: piper
           PIPER_MODEL: ${{ github.workspace }}/render/whatif/voices/en_US-lessac-medium.onnx
         run: |
@@ -52,6 +58,12 @@ jobs:
           test -s output/what-if-short.mp4
           test -s output/narration.txt
           test -s output/sources.txt
+      - name: Save researched script for reruns
+        if: always() && hashFiles('output/groq_script.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: output/groq_script.json
+          key: whatif-groq-${{ runner.os }}-${{ github.run_id }}-${{ inputs.topic }}-${{ inputs.duration }}
       - name: Create review notes
         run: |
           {
