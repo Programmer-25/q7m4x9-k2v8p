@@ -1,0 +1,75 @@
+name: Generate What-if Short
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: Choose a scenario (Random picks one)
+        required: true
+        type: choice
+        default: random
+        options: [random, earth_stops, moon_vanishes, gravity_doubles, sun_disappears, oceans_vanish]
+      duration:
+        description: Video length
+        required: true
+        type: choice
+        default: "45"
+        options: ["30", "45", "60"]
+permissions:
+  contents: read
+concurrency:
+  group: what-if-short-\${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        name: Check out project
+      - name: Install free offline tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install --upgrade pip
+          python -m pip install Pillow piper-tts
+          mkdir -p render/whatif/voices
+          curl -L --fail --retry 3 https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx -o render/whatif/voices/en_US-lessac-medium.onnx
+      - name: Validate generator
+        run: |
+          python -m py_compile render/whatif/produce.py
+          ffmpeg -version | head -n 1
+          espeak-ng --version | head -n 1
+      - name: Generate Short
+        env:
+          PIPER_BIN: piper
+          PIPER_MODEL: \${{ github.workspace }}/render/whatif/voices/en_US-lessac-medium.onnx
+        run: |
+          python render/whatif/produce.py --topic "\${{ inputs.topic }}" --duration "\${{ inputs.duration }}" --out output
+          test -s output/what-if-short.mp4
+          test -s output/narration.txt
+          test -s output/sources.txt
+      - name: Create review notes
+        run: |
+          {
+            echo "# Your Short is ready for review"
+            echo
+            echo "- Publishing: **not enabled**"
+            echo "- Approval: **manual**"
+            echo "- Format: 9:16, 720 × 1280, 24 FPS"
+            echo
+            echo "## Narration"
+            cat output/narration.txt
+            echo
+            echo "## Research starting points"
+            cat output/sources.txt
+            echo
+            echo "## Before publishing"
+            echo "Watch the full video and check assumptions, facts, pronunciation, captions, and pacing."
+          } > output/REVIEW.md
+      - name: Upload video for approval
+        uses: actions/upload-artifact@v4
+        with:
+          name: what-if-short-\${{ github.run_number }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
