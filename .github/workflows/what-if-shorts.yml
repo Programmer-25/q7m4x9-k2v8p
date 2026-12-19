@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: what-if-short-\${{ github.ref }}
+  group: what-if-short-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   generate:
@@ -42,9 +42,9 @@ jobs:
       - name: Generate Short
         env:
           PIPER_BIN: piper
-          PIPER_MODEL: \${{ github.workspace }}/render/whatif/voices/en_US-lessac-medium.onnx
+          PIPER_MODEL: ${{ github.workspace }}/render/whatif/voices/en_US-lessac-medium.onnx
         run: |
-          python render/whatif/produce.py --topic "\${{ inputs.topic }}" --duration "\${{ inputs.duration }}" --out output
+          python render/whatif/produce.py --topic "${{ inputs.topic }}" --duration "${{ inputs.duration }}" --out output
           test -s output/what-if-short.mp4
           test -s output/narration.txt
           test -s output/sources.txt
@@ -69,7 +69,7 @@ jobs:
       - name: Upload video for approval
         uses: actions/upload-artifact@v4
         with:
-          name: what-if-short-\${{ github.run_number }}
+          name: what-if-short-${{ github.run_number }}
           path: output/
           if-no-files-found: error
           retention-days: 7
