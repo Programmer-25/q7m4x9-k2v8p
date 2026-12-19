@@ -105,3 +105,5 @@ def main():
  assert (v["width"],v["height"])==(W,H) and v["r_frame_rate"]=="24/1" and abs(float(data["format"]["duration"])-z.duration)<.7 and float(data["format"]["size"])>100000 and au
  print("SHORT_VALIDATION_OK",json.dumps(data));print("TOPIC_SELECTED",key)
 if __name__=="__main__":main()
+
+# Cloud workflow validation trigger.
