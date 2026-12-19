@@ -1,4 +1,4 @@
-import argparse,json,math,os,random,subprocess
+import argparse,json,math,os,random,subprocess,urllib.request,urllib.error
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 W,H,FPS=720,1280,24
@@ -8,6 +8,72 @@ T={
 "gravity_doubles":("WHAT IF GRAVITY DOUBLED?","What if gravity suddenly became twice as strong?",["Your mass would stay the same, but your weight would double. Every movement would demand more force.","Jumping would become much harder. Buildings and bridges would face greater loads, and some structures could fail.","Animals, plants and even the shape of the human body would face new limits.","The exact outcome depends on the impossible assumption: does gravity change only locally, or does the whole Earth change too?"],"gravity","#FFB45E","NASA spaceflight basics: https://science.nasa.gov/learn/basics-of-space-flight/chapter1-3/ | USGS: https://www.usgs.gov/"),
 "sun_disappears":("WHAT IF THE SUN DISAPPEARED?","What if the Sun disappeared without warning?",["For about eight minutes, Earth would carry on as normal. That is how long sunlight takes to reach us.","Then the sky would go dark. Earth would also stop following its orbit and continue along a path into space.","Temperatures would fall, photosynthesis would stop, and food chains that depend on sunlight would begin to collapse.","The oceans would freeze from the surface downward over time. Some life could persist near geothermal heat, but the surface world would become unrecognisable."],"sun","#FFCF63","NASA Sun facts: https://science.nasa.gov/sun/facts/ | NASA Solar System: https://science.nasa.gov/solar-system/"),
 "oceans_vanish":("WHAT IF EARTH LOST ITS OCEANS?","What if every ocean on Earth vanished?",["More than seventy percent of Earth’s surface is covered by ocean. Removing that water would expose vast basins and underwater mountain ranges.","The oceans move heat around the world. Without them, many regions would face far more extreme temperatures.","The water cycle would be devastated. Rainfall patterns would change dramatically, and familiar ecosystems would lose the water they depend on.","The seabed would not be a new continent ready for people. It is a harsh landscape, with deep trenches, steep slopes and no breathable air."],"ocean","#42D9C5","NOAA ocean facts: https://oceanservice.noaa.gov/facts/oceanwater.html | NASA Earth Observatory: https://earthobservatory.nasa.gov/")}
+
+def discover_with_groq(out,duration):
+    """One Groq request with built-in browser search; cache its result in this run's output."""
+    key=os.getenv("GROQ_API_KEY","").strip()
+    if not key:
+        print("GROQ_UNAVAILABLE: no GROQ_API_KEY; using curated fallback")
+        return None
+    prompt=f"""Research and create ONE original, scientifically grounded What-if YouTube Short idea.
+Use browser search to find trustworthy primary sources (NASA, NOAA, USGS, universities, peer-reviewed research, government agencies). Avoid repeating the common ideas that Earth stops spinning, Moon vanishes, gravity doubles, Sun disappears, or oceans vanish.
+Choose a surprising but explainable scenario with strong visual potential. Check the factual mechanism and distinguish established facts from speculation.
+Write a compelling {duration}-second voiceover with a strong first-second hook, escalating consequences, clear cause/effect, and a satisfying final thought. Target about {max(75,int(duration*2.35))} spoken words. Do not pad.
+Return ONLY valid JSON, no markdown, in exactly this shape:
+{{
+ "title":"short uppercase title",
+ "hook":"one hook sentence",
+ "beats":["4 to 6 concise narration beats; each is a complete spoken paragraph"],
+ "visual_kind":"earth|moon|gravity|sun|ocean",
+ "visual_stat":"a short factual visual label, max 34 characters",
+ "visual_value":"a short number or phrase, max 28 characters",
+ "sources":[{{"title":"source page title","url":"https://..."}},{{"title":"source page title","url":"https://..."}}],
+ "fact_check_note":"one concise caveat describing the biggest uncertainty"
+}}
+Rules: sources must be pages you actually found using browser search; never invent URLs or citations. Use at least 2 sources. Keep each beat understandable aloud. No false precision, no fake quotes, no claims that the hypothetical is a real prediction. The visual_kind must match the closest available simple scene type."""
+    payload={
+      "model":"openai/gpt-oss-120b",
+      "messages":[
+        {"role":"system","content":"You are a careful science researcher and short-form scriptwriter. Research before writing. Be skeptical, cite real sources, and return only the requested JSON object."},
+        {"role":"user","content":prompt}
+      ],
+      "tools":[{"type":"browser_search"}],
+      "tool_choice":"required",
+      "temperature":0.55,
+      "max_completion_tokens":2400,
+      "reasoning_effort":"medium",
+      "stream":False
+    }
+    req=urllib.request.Request(
+      "https://api.groq.com/openai/v1/chat/completions",
+      data=json.dumps(payload).encode("utf-8"),
+      headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+      method="POST")
+    try:
+      with urllib.request.urlopen(req,timeout=180) as response:
+        result=json.loads(response.read().decode("utf-8"))
+      content=result["choices"][0]["message"]["content"]
+      start=content.find("{");end=content.rfind("}")
+      if start<0 or end<=start: raise ValueError("Groq did not return a JSON object")
+      data=json.loads(content[start:end+1])
+      required=["title","hook","beats","visual_kind","visual_stat","visual_value","sources","fact_check_note"]
+      if any(k not in data for k in required): raise ValueError("Missing required script fields")
+      if data["visual_kind"] not in {"earth","moon","gravity","sun","ocean"}: raise ValueError("Unsupported visual_kind")
+      if not isinstance(data["beats"],list) or not 3<=len(data["beats"])<=6: raise ValueError("Invalid beat count")
+      if not isinstance(data["sources"],list) or len(data["sources"])<2: raise ValueError("At least two sources are required")
+      for source in data["sources"]:
+        if not isinstance(source,dict) or not str(source.get("url","")).startswith("https://") or not source.get("title"):
+          raise ValueError("Invalid source entry")
+      data["scenario_id"]="groq-"+str(abs(hash(data["title"]))%100000000)
+      data["model"]="openai/gpt-oss-120b"
+      (out/"groq_script.json").write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+      usage=result.get("usage",{})
+      print("GROQ_RESEARCH_OK",json.dumps({"model":data["model"],"prompt_tokens":usage.get("prompt_tokens"),"completion_tokens":usage.get("completion_tokens"),"sources":len(data["sources"])}))
+      return data
+    except Exception as exc:
+      print("GROQ_FAILED_NO_RETRY:",type(exc).__name__,str(exc)[:350])
+      return None
+
 def font(n,b=False):
  p="/usr/share/fonts/truetype/dejavu/DejaVuSans"+("-Bold" if b else "")+".ttf"
  return ImageFont.truetype(p,n) if Path(p).exists() else ImageFont.load_default()
@@ -79,10 +145,22 @@ def make(kind,t,accent,title,duration,caption):
  return im
 def run(c,**kw):subprocess.run(c,check=True,**kw)
 def main():
- a=argparse.ArgumentParser();a.add_argument("--topic",choices=["random",*T],default="random");a.add_argument("--duration",type=int,choices=[30,45,60],default=45);a.add_argument("--out",default="output");z=a.parse_args()
- key=random.choice(list(T)) if z.topic=="random" else z.topic;title,hook,body,kind,accent,sources=T[key];out=Path(z.out);out.mkdir(parents=True,exist_ok=True)
+ a=argparse.ArgumentParser();a.add_argument("--topic",choices=["ai","random",*T],default="ai");a.add_argument("--duration",type=int,choices=[30,45,60],default=45);a.add_argument("--out",default="output");z=a.parse_args()
+ out=Path(z.out);out.mkdir(parents=True,exist_ok=True)
+ ai_data=discover_with_groq(out,z.duration) if z.topic=="ai" else None
+ if ai_data:
+  key=ai_data["scenario_id"];title=ai_data["title"];hook=ai_data["hook"];body=ai_data["beats"];kind=ai_data["visual_kind"]
+  accent={"earth":"#54C8FF","moon":"#B9C9FF","gravity":"#FFB45E","sun":"#FFCF63","ocean":"#42D9C5"}[kind]
+  sources="\n".join(f'{s["title"]}: {s["url"]}' for s in ai_data["sources"])
+  sources+="\n\nFact-check note: "+ai_data["fact_check_note"]
+ elif z.topic=="ai":
+  key=random.choice(list(T));title,hook,body,kind,accent,sources=T[key]
+  (out/"groq_fallback.txt").write_text("Groq was unavailable or its response failed validation. A curated scenario was used; no automatic retry was made.\n",encoding="utf-8")
+ else:
+  key=random.choice(list(T)) if z.topic=="random" else z.topic;title,hook,body,kind,accent,sources=T[key]
  beats=[hook,*body,"So… would you want to live in that world?"];narration=" ".join(beats)
- (out/"narration.txt").write_text(narration+"\n",encoding="utf-8");(out/"sources.txt").write_text(sources+"\n\nScenario: "+key+"\nSimplified hypothetical, not a prediction.\n",encoding="utf-8")
+ (out/"narration.txt").write_text(narration+"\n",encoding="utf-8")
+ (out/"sources.txt").write_text(sources+"\n\nScenario: "+key+"\nSimplified hypothetical, not a prediction. Sources should be checked before publishing.\n",encoding="utf-8")
  voice=out/"voice.wav";model=os.getenv("PIPER_MODEL","");piper=os.getenv("PIPER_BIN","piper")
  if model and Path(model).exists():
   try:run([piper,"--model",model,"--output_file",str(voice)],input=narration,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE);print("TTS_ENGINE=piper")
